@@ -34,6 +34,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 - **Watch order**: opening an OVA or a side story of a franchise already loaded no longer reads the whole franchise again.
 - **Watch order** with MyAnimeList: the side panel no longer downloads your whole MyAnimeList list again for each episode (nor for a series with a single entry, where the section is not shown); it keeps your statuses while it stays open and reads them again on *Refresh*, after a list action, and for another franchise. After *Refresh*, or a status changed from the popup for the series shown, the watch order now shows your current state instead of an older one.
 - *In the same spirit* no longer reads your lists again each time the same series is refreshed.
+- **Prime Video films**: an anime film played on Prime Video is now synced (as episode 1 of its AniList film entry) and shown in *On this page* while it plays; before, the film was never matched to its own page. A film that is not an anime is still ignored.
+- **Prime Video**: an episode played again later from another page of the same tab (after an autoplay into the next season) is tracked again.
 - Crunchyroll music videos and concerts are no longer treated as episodes: watching one no longer shows a false « Episode not identified » error.
 - **Sequel alerts**: clicking the « N sequels announced » notification now brings your browser window to the front and opens *Activity* in the popup, also when another application had the focus (on Firefox before 149, it still opens the first sequel's AniList page).
 - **Sequel alerts**: when *+ Plan to watch* fails on an announced sequel, screen readers now announce the error, and the button is named after its visible « Retry ».
