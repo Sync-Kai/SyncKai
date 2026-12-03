@@ -9,13 +9,15 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 - **The « Garder » skip in `writeAll` also applies to undo writes back to CURRENT.** It is unreachable from the UI. Fix: also require `status(item) !== 'CURRENT'`.
 - **`undoable` is cleared implicitly** by the banner replacement during a pause retry. Clear it explicitly.
 - **`writeAll` never reads `disposed`.** `dispose()` is not called in production.
-- **Coverage gaps.** The account-change exit does not assert that unsent series are released. There is no POP-04 boundary test for an airing series that has aired, unwatched episodes and a future-dated next one.
+- **Coverage gaps.** The account-change exit does not assert that unsent series are released. ~~There is no POP-04 boundary test for an airing series that has aired, unwatched episodes and a future-dated next one.~~ Tested in `df203e3` (`dormant.test.ts`).
 - **`createDormantController` is at 198 lines**, just under the lint limit. Move `writeAll` out.
-- **A test for a throwing pass** would pin that the sequel keep-alive interval is cleared (`src/background/sequels/check.ts` › `withKeepAlive`). `finally` already guarantees it.
+- ~~**A test for a throwing pass** would pin that the sequel keep-alive interval is cleared (`src/background/sequels/check.ts` › `withKeepAlive`). `finally` already guarantees it.~~ Tested in `df203e3` (`check.test.ts`).
 
 ## Recommendations
 - ~~**`onUndo` is unguarded during the dice turn** (`src/ui/components/reco-card.tsx`). Likely benign: the held view is the dismissed card.~~ Guarded like *Add* and *Not interested* in `544e52f` (`bugfix/popup-followups`).
 - **A reduced-motion test is missing:** « Autre », then « + À regarder », must act at once.
+- **`onUndo` is unguarded during the dice turn** (`src/ui/components/reco-card.tsx`). Likely benign: the held view is the dismissed card.
+- ~~**A reduced-motion test is missing:** « Autre », then « + À regarder », must act at once.~~ Tested in `df203e3` (`reco-card.test.tsx`).
 
 ## Watch order
 - ~~**A round-capped graph skips `demoteRecaps`.** This only happens beyond 12 rounds; Gundam needs 9.~~ Fixed in `09c0964`.
@@ -41,8 +43,8 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 - **The announced-sequels check** (`src/background/sequels/listed.ts`):
   - ~~with both services connected, only AniList is checked, so a sequel added on MyAnimeList only stays until the daily pass;~~ kept and documented (owner's decision F of 2026-12-03) in `568f14e`;
   - the throttle key is not cleared at logout, which the session epochs make harmless;
-  - no assertion checks that the removed ids stay in `known`;
-  - there is no unit test of the popup's `visible` wiring;
+  - ~~no assertion checks that the removed ids stay in `known`;~~ tested in `df203e3` (`listed.test.ts`);
+  - ~~there is no unit test of the popup's `visible` wiring;~~ tested in `df203e3` (`activity-screen.test.tsx`, and the popup wiring in `popup.e2e.ts`);
   - the MAL memo lasts 5 min while the throttle lasts 10.
 - ~~**No reduced-height e2e covers Activité** or the refresh button: only « Mes séries » is tested at 545 px.~~ `popup.e2e.ts` « 496 × 545 : « Actualiser » entier et cliquable, Activité défile jusqu’à sa fin » (`544e52f`).
   - ~~the MAL memo lasts 5 min while the throttle lasts 10.~~ Accepted and documented in `568f14e`.
@@ -51,7 +53,7 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 ## From the popup rail sections reviews (2026-11-11)
 
 **Pour toi**
-- No test of a filter change during the dice turn.
+- ~~No test of a filter change during the dice turn.~~ Tested in `df203e3` (`reco-card.test.tsx`).
 - The empty-list card and « Pour toi » can each show a card that the other has just added or dismissed. Nothing is written twice.
 - ~~« vide » versus « filtré » when every card has been drawn.~~ Accepted: « vide » (owner's decision E of 2026-12-03), guard test in `reco-controller.test.ts`, noted in `docs/memory/architecture.md` (`544e52f`).
 - ~~The genre fallback is not saved.~~ Saved through `saveFilter` (`544e52f`).
@@ -75,14 +77,19 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 **Activity history**
 - ~~Mixed last-session endings: the owner should confirm the behaviour.~~ Fixed in `889c6ca` (owner's decision B (b): a voluntary sign-out of a service drops its part).
 - The `console.warn` spy restore in `viewer.test`.
+- Settings → back to Stats does not call `show()`.
+- `ensureFresh` runs on every update (bounded by `checked`). Accepted: cheap, bounded by `checked` (triage of 2026-12-03).
+- The day can be off by one past midnight while the popup stays open.
+- Mixed last-session endings: the owner should confirm the behaviour.
+- ~~The `console.warn` spy restore in `viewer.test`.~~ Restored in `afterEach` in `be2ffb0`.
 - No test for `endSessionIfUnreadable`.
 - ~~`prefixesClearedOnLastSession` ignores `keepOnExpiry`.~~ Fixed in `889c6ca`.
 - « Remplacer » with a pre-2.5.0 Backup erases the local history.
 
 **Profile stats**
-- `ListStatus` is duplicated; add a type equality test.
-- Round-trip all five fixtures through `isProfileStats`.
-- `expect.anything` in `mal/client.test`.
+- ~~`ListStatus` is duplicated; add a type equality test.~~ `expectTypeOf` test in `be2ffb0`.
+- ~~Round-trip all five fixtures through `isProfileStats`.~~ Done in `be2ffb0`.
+- ~~`expect.anything` in `mal/client.test`.~~ Exact profile asserted in `be2ffb0`.
 
 **Docs and store**
 - ~~The CWS `storage` block is condensed (it drops « the last sequel check »).~~ Fixed in `7facffc` (block at 994 characters).
