@@ -57,7 +57,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 - Signing in to AniList with another account after the previous one's session expired (*Reconnect*) no longer hands it the previous account's *To check* cards, turned-down suggestions, airing alerts state and learned links. Reconnecting with the same account keeps them.
 - A list change waiting out an AniList rate limit is no longer sent when you sign out during the wait.
 - Data read back from storage is checked more strictly: episode details carrying unknown fields are refused (a hostile page could fill the browser's storage with them), and links in *Discover*, in *My series* and to your AniList profile only ever lead to AniList or to the streaming platform they belong to. A damaged *Discover* batch is now rebuilt instead of breaking the tab for a day.
-- A rating or a rewatch sent from a streaming page is now accepted only in answer to the prompt SyncKai just showed in that tab, for that series, once (*Retry* still works for 10 minutes): a hostile page script can no longer overwrite your ratings or start rewatches across your list. Rating from the popup or the side panel is unchanged.
+- A rating or a rewatch sent from a streaming page is now accepted only in answer to the prompt SyncKai just showed in that tab, for that series, once (*Retry* still works for an hour): a hostile page script can no longer overwrite your ratings or start rewatches across your list. Rating from the popup or the side panel is unchanged.
 
 ## [2.5.0] - 2026-11-12
 

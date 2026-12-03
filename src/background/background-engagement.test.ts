@@ -5,7 +5,7 @@ import type { SyncOutcome } from '../shared/sync.types';
 import { FakeEvent, installFakeChrome } from '../test/fake-chrome';
 
 // Note et revisionnage envoyés par un script de contenu (SEC-04) : acceptés seulement pour une invite que le service
-// worker a renvoyée à CET onglet (EPISODE_COMPLETED), pour la même série, une seule fois, dans les 10 minutes.
+// worker a renvoyée à CET onglet (EPISODE_COMPLETED), pour la même série, une seule fois, dans l'heure.
 // Vrai routage (background.ts) ; synchro, file et écritures de l'engagement simulées.
 
 const mocks = vi.hoisted(() => ({ syncEpisode: vi.fn(), rateMedia: vi.fn(), startRewatch: vi.fn() }));
@@ -102,10 +102,10 @@ describe('RATE_MEDIA depuis une page tierce (SEC-04)', () => {
     expect(mocks.rateMedia).not.toHaveBeenCalled();
   });
 
-  it('invite expirée (plus de 10 minutes) : refusé', async () => {
+  it('invite expirée (plus d’une heure) : refusé', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     await completeIn(1, { rate: FRIEREN });
-    vi.setSystemTime(Date.now() + 10 * 60_000 + 1);
+    vi.setSystemTime(Date.now() + 60 * 60_000 + 1_000);
     expect(await rate(tab(1))).toMatchObject({ status: 'error' });
     expect(mocks.rateMedia).not.toHaveBeenCalled();
   });

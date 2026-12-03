@@ -12,8 +12,8 @@ import { createLogger } from '../browser/logger';
 
 const log = createLogger('engagement');
 
-/** Couvre la bulle (20 s), « Réessayer » et un utilisateur lent */
-export const PROMPT_TTL_MS = 10 * 60_000;
+/** Couvre la bulle, « Réessayer » et un onglet laissé puis repris : la protection vient du lien à l'onglet et de l'usage unique */
+export const PROMPT_TTL_MS = 60 * 60_000;
 /** Invites gardées au plus (les plus récentes) */
 export const MAX_PROMPTS = 20;
 const LOCK = 'synckai:engagement-prompts';
