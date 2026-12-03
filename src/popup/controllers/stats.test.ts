@@ -261,6 +261,15 @@ describe('createStatsController', () => {
     expect(viewOf(controller).activity.episodes).toBe(5);
   });
 
+  it('session expirée sans profil en cache : la part enregistrée (peut-être importée) n’est pas montrée', async () => {
+    // Backup importé pendant une session expirée : rien ne prouve que la part du compte 7 est celle de ce navigateur
+    const { controller } = harness({ anilist: { ...LOGGED_OUT, expired: true } });
+    controller.show();
+    await settle();
+    expect(viewOf(controller)).toMatchObject({ service: 'anilist', account: { status: 'logged-out', expired: true } });
+    expect(viewOf(controller).activity).toMatchObject({ episodes: 0, minutes: 0, firstDay: null });
+  });
+
   it('remaining : formatRemainingTotal du cache du service affiché', async () => {
     const { controller } = harness();
     controller.show();

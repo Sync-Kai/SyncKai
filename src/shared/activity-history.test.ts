@@ -114,7 +114,7 @@ describe('activitySummary', () => {
     expect(all.bars[0]).toEqual({ key: '2025-10', episodes: 3, minutes: 60 });
     expect(all).toMatchObject({ episodes: 7, minutes: 150, firstDay: '2025-10-31', unit: 'month' });
     // Rien d'enregistré : aucune barre pour « tout », premier jour inconnu
-    expect(activitySummary({}, 'mal', 9, 'all', now)).toEqual({ episodes: 0, minutes: 0, firstDay: null, unit: 'month', bars: [] });
+    expect(activitySummary({}, 'mal', 9, 'all', now)).toEqual({ episodes: 0, minutes: 0, firstDay: null, unit: 'month', bars: [], foreign: false });
     expect(activitySummary({}, 'mal', 9, '12m', now).bars).toHaveLength(12);
   });
 

@@ -208,7 +208,8 @@ export function normalizeSettings(raw: unknown): SyncSettings {
     entryService: TRACKER_IDS.find((service) => service === value.entryService) ?? DEFAULT_SETTINGS.entryService,
     ratingPrompt: typeof value.ratingPrompt === 'boolean' ? value.ratingPrompt : DEFAULT_SETTINGS.ratingPrompt,
     airingAlerts: typeof value.airingAlerts === 'boolean' ? value.airingAlerts : DEFAULT_SETTINGS.airingAlerts,
-    sequelAlerts: typeof value.sequelAlerts === 'boolean' ? value.sequelAlerts : DEFAULT_SETTINGS.sequelAlerts,
+    // Réglages d'avant 2.5.0 (stockage ou Backup 2.4.x) : alertes de sortie coupées → alertes de suite coupées (TERMS-02)
+    sequelAlerts: typeof value.sequelAlerts === 'boolean' ? value.sequelAlerts : value.airingAlerts !== false && DEFAULT_SETTINGS.sequelAlerts,
     sequelNotifications: typeof value.sequelNotifications === 'boolean' ? value.sequelNotifications : DEFAULT_SETTINGS.sequelNotifications,
     airingDelayHours: AIRING_DELAYS.find((d) => d === value.airingDelayHours) ?? DEFAULT_SETTINGS.airingDelayHours,
     language: content.language,

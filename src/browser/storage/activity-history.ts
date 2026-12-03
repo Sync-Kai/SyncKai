@@ -41,8 +41,22 @@ export function dropOtherAccountActivity(service: TrackerId, accountId: number):
     if (viewer === null || viewer.id !== accountId) return;
     const raw: unknown = (await chrome.storage.local.get(STORAGE_KEYS.activityHistory))[STORAGE_KEYS.activityHistory];
     const next = withoutOtherAccount(raw, service, accountId);
-    if (next === null) return;
-    if (Object.keys(next).length === 0) await chrome.storage.local.remove(STORAGE_KEYS.activityHistory);
-    else await chrome.storage.local.set({ [STORAGE_KEYS.activityHistory]: next });
+    if (next !== null) await writeHistory(next);
   });
+}
+
+/** Déconnexion volontaire de `service` : sa part est retirée, même si l'autre service reste connecté (H1, décision b) */
+export function dropServiceActivity(service: TrackerId): Promise<void> {
+  return withStorageLock(async () => {
+    const history = await getActivityHistory();
+    if (history[service] === undefined) return;
+    delete history[service];
+    await writeHistory(history);
+  });
+}
+
+/** Clé retirée sans part restante */
+async function writeHistory(history: ActivityHistory): Promise<void> {
+  if (Object.keys(history).length === 0) await chrome.storage.local.remove(STORAGE_KEYS.activityHistory);
+  else await chrome.storage.local.set({ [STORAGE_KEYS.activityHistory]: history });
 }

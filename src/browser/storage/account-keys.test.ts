@@ -65,4 +65,11 @@ describe('registre des données du compte', () => {
     expect(keys).toContain(STORAGE_KEYS.watchingCache);
     expect(prefixesClearedOnLastSession()).toEqual([AIRING_WEEK_PREFIX]);
   });
+
+  it('préfixes d’un magasin keepOnExpiry : gardés quand la dernière session expire, effacés à la dernière déconnexion (H4)', () => {
+    const stores = [{ name: 'kept', scope: { kind: 'user' }, keys: ['kept'], prefixes: ['kept:'], keepOnExpiry: true }] as const;
+    expect(prefixesClearedOnLastSession('expired', stores)).toEqual([]);
+    expect(prefixesClearedOnLastSession('sign-out', stores)).toEqual(['kept:']);
+    expect(prefixesClearedOnLastSession('expired')).toEqual([AIRING_WEEK_PREFIX]);
+  });
 });

@@ -86,12 +86,12 @@ export function createStatsController(deps: StatsControllerDeps): StatsControlle
   }
 
   /**
-   * Compte dont l'activité est montrée : profil de la session ouverte ; session expirée : profil en cache, sinon la
-   * part enregistrée (gardée à l'expiration, retirée quand un autre compte se connecte sur ce service)
+   * Compte dont l'activité est montrée : profil de la session ouverte ; session expirée : profil en cache seulement (la
+   * part enregistrée peut venir d'un Backup importé pendant l'expiration : son accountId ne prouve rien, ST1)
    */
   function accountId(service: TrackerId, account: AccountState<Viewer>): number | null {
     if (account.status === 'logged-in') return account.viewer?.id ?? null;
-    if (account.status === 'logged-out' && account.expired) return cachedIds[service] ?? history[service]?.accountId ?? null;
+    if (account.status === 'logged-out' && account.expired) return cachedIds[service] ?? null;
     return null;
   }
 

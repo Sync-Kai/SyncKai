@@ -145,6 +145,12 @@ describe('StatsScreen', () => {
     expect($('[data-activity-since]')?.textContent).toBe(t('stats.since', { date: '11 nov.' }));
     expect(textOf()).toContain(t('stats.activity.empty'));
     expect($('[data-stats-block="activity"] [data-bar-columns]')).toBeNull();
+    // Part d'un autre compte (ou compte inconnu) : rien ne date l'enregistrement de ce compte, pas de « depuis le … »
+    for (const accountId of [8, null]) {
+      await show(view({ activity: activitySummary(HISTORY, 'anilist', accountId, '30d', NOW) }));
+      expect($('[data-activity-since]')).toBeNull();
+      expect(textOf()).toContain(t('stats.activity.empty'));
+    }
   });
 
   it('session expirée : Reconnecter, activité locale toujours affichée', async () => {

@@ -111,8 +111,9 @@ function activityColumns(activity: ActivitySummary, now: number): BarColumn[] {
   });
 }
 
-/** « depuis le … » : rien d'enregistré (depuis aujourd'hui), ou premier jour après le début de la période */
+/** « depuis le … » : rien d'enregistré (depuis aujourd'hui), ou premier jour après le début de la période ; part d'un autre compte : rien */
 function sinceDay(activity: ActivitySummary, period: StatsPeriod, now: number): Date | null {
+  if (activity.foreign) return null;
   if (activity.firstDay === null) return parseDateKey(dateKey(new Date(now)));
   if (period === 'all') return null;
   const first = activity.bars[0];

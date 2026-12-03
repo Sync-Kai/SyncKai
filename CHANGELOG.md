@@ -59,6 +59,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 - A list change waiting out an AniList rate limit is no longer sent when you sign out during the wait.
 - Data read back from storage is checked more strictly: episode details carrying unknown fields are refused (a hostile page could fill the browser's storage with them), and links in *Discover*, in *My series* and to your AniList profile only ever lead to AniList or to the streaming platform they belong to. A damaged *Discover* batch is now rebuilt instead of breaking the tab for a day.
 - A rating or a rewatch sent from a streaming page is now accepted only in answer to the prompt SyncKai just showed in that tab, for that series, once (*Retry* still works for an hour): a hostile page script can no longer overwrite your ratings or start rewatches across your list. Rating from the popup or the side panel is unchanged.
+- **Stats**: after importing a backup while a session had expired, *Stats* no longer shows the activity of the account recorded in the file: only the activity of an account known on this device is shown, and the « since » date is no longer shown for another account's activity.
+- **Backup**: restoring a 2.4.x backup made with release alerts off no longer turns sequel alerts on (and their daily list reads); they stay off, as after the 2.5.0 update.
+- Logging out of one service now also removes its *Stats* activity history, even while the other service stays connected (it was kept until the last account logged out).
 
 ## [2.5.0] - 2026-11-12
 

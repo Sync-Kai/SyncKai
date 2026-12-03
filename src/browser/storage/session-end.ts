@@ -10,6 +10,7 @@ import {
   clearUserSyncDataIfNoSession,
 } from './account-data';
 import type { SessionEndReason } from './account-keys';
+import { dropServiceActivity } from './activity-history';
 import type { SealedToken } from '../tokens/crypto';
 import type { TrackerId } from '../../shared/tracker.types';
 import { trace } from '../debug-trace-client';
@@ -26,14 +27,16 @@ async function afterSessionEnd(reason: SessionEndReason): Promise<void> {
 }
 
 /**
- * Ferme la session d'un service : déconnexion depuis l'interface ou token refusé par le service. Efface la session,
- * puis les données de l'utilisateur si plus aucun service n'est connecté (un token AniList seulement expiré compte
- * encore), et met à jour le badge de l'icône.
+ * Déconnexion volontaire d'un service (interface) : efface la session et la part du service dans l'historique
+ * d'activité, puis les données de l'utilisateur si plus aucun service n'est connecté (un token AniList seulement expiré
+ * compte encore), et met à jour le badge de l'icône.
  */
 export async function endSession(service: TrackerId): Promise<void> {
   // Trace de débogage (builds de développement seulement) : depuis une page (Réglages) ou le service worker
   if (__SYNCKAI_DEBUG__) trace('account', 'sign-out', { service });
   await (service === 'anilist' ? clearAniListSession() : clearMalSession());
+  // Session fermée d'abord : recordActivity n'écrit plus pour ce service (génération incrémentée)
+  await dropServiceActivity(service);
   await afterSessionEnd('sign-out');
 }
 

@@ -289,6 +289,19 @@ describe('parseBackup', () => {
     expect(legacy.data.backup.data.settings?.entryService).toBe('anilist');
   });
 
+  it('sauvegarde 2.4.x, alertes de sortie coupées, sans sequelAlerts : alertes de suite coupées (TERMS-02)', () => {
+    const quiet = parseBackup(fileText({ settings: { airingAlerts: false } }, { appVersion: '2.4.1' }));
+    if (!quiet.ok) throw new Error(quiet.message);
+    expect(quiet.data.backup.data.settings).toMatchObject({ airingAlerts: false, sequelAlerts: false });
+    // Alertes de sortie actives, ou choix explicite enregistré : inchangé
+    const loud = parseBackup(fileText({ settings: { airingAlerts: true } }, { appVersion: '2.4.1' }));
+    if (!loud.ok) throw new Error(loud.message);
+    expect(loud.data.backup.data.settings?.sequelAlerts).toBe(true);
+    const chosen = parseBackup(fileText({ settings: { airingAlerts: false, sequelAlerts: true } }));
+    if (!chosen.ok) throw new Error(chosen.message);
+    expect(chosen.data.backup.data.settings?.sequelAlerts).toBe(true);
+  });
+
   it('export : le réglage part avec les autres', () => {
     expect(buildBackup({ settings: { ...DEFAULT_SETTINGS, entryService: 'mal' } }, '2.2.0', NOW).data.settings?.entryService).toBe('mal');
   });

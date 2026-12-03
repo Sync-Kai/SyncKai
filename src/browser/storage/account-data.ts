@@ -69,7 +69,7 @@ export function clearAniListSessionIfToken(accessToken: string): Promise<boolean
 /** Clés propres à l'utilisateur, sans verrou (voir clearUserSyncData) ; `expired` garde l'historique d'activité */
 async function removeUserSyncData(reason: SessionEndReason = 'sign-out'): Promise<void> {
   // Semaines de l'agenda en cache (`airingWeek:<date>`, voir agenda.ts) : elles reflètent la liste de l'utilisateur
-  const weeks = await storedKeysWithPrefix(prefixesClearedOnLastSession());
+  const weeks = await storedKeysWithPrefix(prefixesClearedOnLastSession(reason));
   await chrome.storage.local.remove([...keysClearedOnLastSession(reason), ...weeks]);
   await removeSessionCaches();
 }

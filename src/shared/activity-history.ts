@@ -29,6 +29,8 @@ export interface ActivitySummary {
   firstDay: string | null;
   unit: 'day' | 'month';
   bars: ActivityBar[];
+  /** Part enregistrée pour un autre compte (ou compte inconnu) : rien ne date l'activité de ce compte */
+  foreign: boolean;
 }
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
@@ -145,7 +147,8 @@ export function mergeActivityHistory(current: ActivityHistory, incoming: Activit
  */
 export function activitySummary(history: ActivityHistory, service: TrackerId, accountId: number | null, period: StatsPeriod, now: number): ActivitySummary {
   const part = history[service];
-  const days = part !== undefined && accountId !== null && part.accountId === accountId ? part.days : {};
+  const foreign = part !== undefined && (accountId === null || part.accountId !== accountId);
+  const days = part !== undefined && !foreign ? part.days : {};
   const today = dayKeyFrom(now, 0);
   // Jours des 400 derniers seulement : une sauvegarde ancienne ou forgée ne donne jamais des centaines de barres
   const oldest = dayKeyFrom(now, 1 - ACTIVITY_DAYS);
@@ -176,5 +179,5 @@ export function activitySummary(history: ActivityHistory, service: TrackerId, ac
     bar.minutes += day[1];
   }
   const list = [...bars.values()];
-  return { episodes: list.reduce((sum, bar) => sum + bar.episodes, 0), minutes: list.reduce((sum, bar) => sum + bar.minutes, 0), firstDay, unit, bars: list };
+  return { episodes: list.reduce((sum, bar) => sum + bar.episodes, 0), minutes: list.reduce((sum, bar) => sum + bar.minutes, 0), firstDay, unit, bars: list, foreign };
 }

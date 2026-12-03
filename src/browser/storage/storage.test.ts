@@ -492,13 +492,22 @@ describe('fin de session et historique d’activité (écran Stats)', () => {
     expect(store.has(STORAGE_KEYS.activityHistory)).toBe(false);
   });
 
-  it('déconnexion d’un service, l’autre encore connecté : historique gardé', async () => {
+  it('déconnexion volontaire d’un service, l’autre encore connecté : sa part retirée, celle de l’autre gardée (H1 b)', async () => {
     const { endSession } = await import('./session-end');
     seedEverything();
-    store.set(STORAGE_KEYS.activityHistory, HISTORY);
+    const MAL_PART = { accountId: 9, days: { '2026-10-15': [2, 48] } };
+    store.set(STORAGE_KEYS.activityHistory, { ...HISTORY, mal: MAL_PART });
     await endSession('anilist');
-    expect(store.get(STORAGE_KEYS.activityHistory)).toEqual(HISTORY);
+    expect(store.get(STORAGE_KEYS.activityHistory)).toEqual({ mal: MAL_PART });
     expect(await storage.clearUserSyncDataIfNoSession('expired')).toBe(false);
+  });
+
+  it('jeton refusé d’un service, l’autre encore connecté : historique entier gardé', async () => {
+    const { endSessionIfToken } = await import('./session-end');
+    seedEverything();
+    store.set(STORAGE_KEYS.activityHistory, HISTORY);
+    expect(await endSessionIfToken('anilist', 'anilist')).toBe(true);
+    expect(store.get(STORAGE_KEYS.activityHistory)).toEqual(HISTORY);
   });
 });
 

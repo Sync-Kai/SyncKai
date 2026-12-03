@@ -77,15 +77,16 @@ export function keysClearedOnSessionEnd(service: TrackerId): string[] {
   return ACCOUNT_STORES.filter(({ scope }) => (scope.kind === 'service' && scope.service === service) || scope.kind === 'account').flatMap(({ keys }) => keys);
 }
 
-/**
- * Clés effacées quand plus aucune session n'est ouverte : données du compte et de l'utilisateur, jamais les jetons ;
- * `expired` garde les clés `keepOnExpiry`
- */
+/** Magasins effacés quand plus aucune session n'est ouverte : jamais ceux d'un service (jetons) ; `expired` garde les `keepOnExpiry` */
+const storesClearedOnLastSession = (reason: SessionEndReason, stores: readonly AccountBoundStore[]): AccountBoundStore[] =>
+  stores.filter(({ scope, keepOnExpiry }) => scope.kind !== 'service' && !(reason === 'expired' && keepOnExpiry));
+
+/** Clés effacées quand plus aucune session n'est ouverte : données du compte et de l'utilisateur, jamais les jetons */
 export function keysClearedOnLastSession(reason: SessionEndReason = 'sign-out'): string[] {
-  return ACCOUNT_STORES.filter(({ scope, keepOnExpiry }) => scope.kind !== 'service' && !(reason === 'expired' && keepOnExpiry)).flatMap(({ keys }) => keys);
+  return storesClearedOnLastSession(reason, ACCOUNT_STORES).flatMap(({ keys }) => keys);
 }
 
-/** Préfixes des clés effacées quand plus aucune session n'est ouverte */
-export function prefixesClearedOnLastSession(): string[] {
-  return ACCOUNT_STORES.filter(({ scope }) => scope.kind !== 'service').flatMap(({ prefixes }) => prefixes ?? []);
+/** Préfixes des clés effacées quand plus aucune session n'est ouverte (même règle que les clés) */
+export function prefixesClearedOnLastSession(reason: SessionEndReason = 'sign-out', stores: readonly AccountBoundStore[] = ACCOUNT_STORES): string[] {
+  return storesClearedOnLastSession(reason, stores).flatMap(({ prefixes }) => prefixes ?? []);
 }
