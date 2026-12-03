@@ -378,6 +378,20 @@ describe('Agenda', () => {
       expect(worker.send.mock.calls.filter(([type]) => type === 'CHECK_SHOWN_SEQUELS')).toEqual([['CHECK_SHOWN_SEQUELS', null]]);
     });
 
+    it('écran du popup masqué puis réaffiché : « Semaine » de nouveau (vue jamais gardée d’une visite à l’autre)', async () => {
+      const state = createStore<AgendaSnapshot | null>(snapshot(READY));
+      sequelStore = createStore(SEQUELS);
+      const mount = (visible: boolean): Promise<void> =>
+        act(() => render(<Agenda state={state} sequels={sequelStore} listed={createStore<ListedEntry[]>([])} granted={[]} visible={visible} onStep={() => undefined} onChoose={() => undefined} onRetry={onRetry} onSaveOffset={onSaveOffset} onDiscover={onDiscover} />, container));
+      await mount(true);
+      await act(() => radio(t('agenda.view.announced')).click());
+      expect(radio(t('agenda.view.announced')).getAttribute('aria-checked')).toBe('true');
+      await mount(false);
+      await mount(true);
+      expect(radio(t('agenda.view.week')).getAttribute('aria-checked')).toBe('true');
+      expect($('[data-agenda-day]')).not.toBeNull();
+    });
+
     it('séries de la liste : groupées avec les suites, « Dans ta liste · statut », sans bouton ni × ni « Nouveau » ; un id des deux : la ligne de la liste seule', async () => {
       await show(READY, [sequel(1, 'new', { year: 2027, month: 1, day: 10 }), sequel(2, 'new', { year: 2027, month: 2 })], {}, [
         listedEntry(2, 'PLANNING', { year: 2027, month: 2 }),

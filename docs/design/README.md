@@ -330,7 +330,7 @@ Extension pages move to Preact one screen at a time (decision 12, 2026-10-17); c
 Components in `src/ui/components/`, built from the tokens above. Every visible or accessible text is a prop that the caller fills with `t()`. The status bar is the first shipped screen that imports them, so `src/ui/theme.css` no longer keeps them out of the Tailwind scan (`components/scan.test.ts` enforces it both ways: the exclusion comes back only if no shipped module imports them). Dev-only gallery of every component in its states, at 400 and 360 px: `node scripts/screenshots/gallery.ts [--out <dir>]` (default `<tmp>/synckai-gallery`).
 
 - **`Button`**: `primary` (one per surface), `secondary`, `ghost`, `danger`, `text`; `sm` / `md`; leading icon; `busy` (aria-busy, focus kept, clicks ignored); `<a>` when given `href`.
-- **`IconButton`**: 28 px round icon button; `label` is required (aria-label and tooltip); optional line border, menu and pressed states.
+- **`IconButton`**: 28 px round icon button; `label` is required (aria-label and tooltip); optional line border, menu and pressed states; `busy` swaps the icon for a spinner without greying it.
 - **`Stepper`**: « Ép. x / y » in tabular figures, then ghost − / + of 24 px; a reached bound disables its side; `busy` keeps both focusable (aria-disabled) and ignores clicks; `incrementHidden` drops the +. Variant `pill` (« Sur cette page »): − / text / + in a `raised` pill, 30 px buttons, + filled sakura.
 - **`LogoButton`**: 32 px round « Open » link, neutral surface with a line border, 18 px platform logo.
 - **`Switch`**: `role="switch"` button with `aria-checked`; Space and Enter toggle it.

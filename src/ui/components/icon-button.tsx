@@ -8,7 +8,7 @@ export interface IconButtonProps {
   label: string;
   onClick?: (event: MouseEvent) => void;
   disabled?: boolean;
-  /** Action en cours : aria-busy + aria-disabled (le bouton garde le focus clavier), clics ignorés, icône en rotation */
+  /** Action en cours : aria-busy + aria-disabled (le bouton garde le focus clavier), clics ignorés, icône en rotation (pas grisée) */
   busy?: boolean;
   /** Bordure `line` (« J'ai vu, masquer » de la barre d'état) */
   outlined?: boolean;
@@ -23,7 +23,7 @@ export interface IconButtonProps {
 }
 
 const BASE =
-  'inline-flex size-icon-button shrink-0 cursor-pointer items-center justify-center rounded-pill border bg-transparent p-0 text-muted transition-colors hover:bg-raised hover:text-ink disabled:pointer-events-none disabled:opacity-50 aria-expanded:border-field aria-expanded:bg-raised aria-expanded:text-ink aria-pressed:border-field aria-pressed:bg-raised aria-pressed:text-ink aria-disabled:pointer-events-none aria-disabled:opacity-50';
+  'inline-flex size-icon-button shrink-0 cursor-pointer items-center justify-center rounded-pill border bg-transparent p-0 text-muted transition-colors hover:bg-raised hover:text-ink disabled:pointer-events-none disabled:opacity-50 aria-expanded:border-field aria-expanded:bg-raised aria-expanded:text-ink aria-pressed:border-field aria-pressed:bg-raised aria-pressed:text-ink aria-disabled:pointer-events-none';
 
 export function IconButton({ icon, label, onClick, disabled = false, busy = false, outlined = false, haspopup, expanded, pressed, focusKey, iconClass = 'size-4' }: IconButtonProps) {
   return (

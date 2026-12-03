@@ -151,6 +151,17 @@ describe('RecoCard', () => {
       vi.unstubAllGlobals();
     });
 
+    it('pendant le tour du dé, « Annuler » de la fiche écartée affichée est ignoré', async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+      await show(<RecoCard {...props(item(), { dismissedTitle: 'Dandadan' })} />);
+      await act(() => $<HTMLButtonElement>('[data-focus="reco-another"]')?.click());
+      await show(<RecoCard {...props(item({ id: 8, title: 'Nouvelle' }))} />);
+      await act(() => $<HTMLButtonElement>('[data-focus="reco-undo"]')?.click());
+      expect(handlers.onUndo).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
+    });
+
     it('mouvement réduit : la nouvelle fiche apparaît tout de suite', async () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
       await show(<RecoCard {...props(item())} />);

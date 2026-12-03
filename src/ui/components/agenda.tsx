@@ -77,10 +77,11 @@ export interface AgendaProps {
 }
 
 /**
- * Classes complètes (Tailwind ne lit que des noms entiers) : marge négative et remplissage de la navigation collante. Popup : le
- * <main> a un haut de 4 px (pt-1) que `top-0` laisserait voir au-dessus de la navigation, d'où `-top-1`.
+ * Classes complètes (Tailwind ne lit que des noms entiers) : marge négative et remplissage de la navigation collante. Le
+ * <main> du popup et le tabpanel du panneau ont un haut de 4 px (pt-1) que `top-0` laisserait voir au-dessus de la
+ * navigation, d'où `-top-1`.
  */
-const NAV_INSET: Readonly<Record<NonNullable<AgendaProps['inset']>, string>> = { panel: 'top-0 -mx-3 px-3', popup: '-top-1 -mx-4 px-4' };
+const NAV_INSET: Readonly<Record<NonNullable<AgendaProps['inset']>, string>> = { panel: '-top-1 -mx-3 px-3', popup: '-top-1 -mx-4 px-4' };
 
 /** Remplace `{time}` (ou un autre paramètre) par un repère, pour mettre l'heure en forme dans la phrase traduite */
 const MARK = '\u0000';
@@ -552,6 +553,15 @@ export function Agenda({ state, sequels, listed, granted, onStep, onChoose, onRe
   // Autre semaine : éditeur oublié
   useEffect(() => setEditing(null), [range?.key]);
 
+  // Écran du popup quitté (l'Agenda y reste monté) : « Semaine » à la prochaine visite, de nouveau amenée à aujourd'hui
+  useEffect(() => {
+    if (visible) return;
+    setView((current) => {
+      if (current !== 'week') scrolled.current = null;
+      return 'week';
+    });
+  }, [visible]);
+
   useLayoutEffect(() => {
     if (editing !== null || refocus.current === null) return;
     root.current?.querySelector<HTMLElement>(`[data-focus="agenda-menu-${refocus.current}"]`)?.focus({ preventScroll: true });
@@ -562,7 +572,7 @@ export function Agenda({ state, sequels, listed, granted, onStep, onChoose, onRe
   // de semaine (zone `data-scroll-root` de l'hôte : le tabpanel du panneau, le <main> du popup). Retour sur l'onglet : la coque
   // rétablit ensuite le défilement gardé.
   useLayoutEffect(() => {
-    if (!range || !ready || view !== 'week' || scrolled.current === range.key) return;
+    if (!visible || !range || !ready || view !== 'week' || scrolled.current === range.key) return;
     const first = scrolled.current === null;
     scrolled.current = range.key;
     const today = root.current?.querySelector<HTMLElement>('[data-agenda-today]');
@@ -571,7 +581,7 @@ export function Agenda({ state, sequels, listed, granted, onStep, onChoose, onRe
       const scroller = root.current?.closest<HTMLElement>('[data-scroll-root]');
       if (scroller) scroller.scrollTop = 0;
     }
-  }, [range?.key, ready, view]);
+  }, [range?.key, ready, view, visible]);
 
   if (!snapshot || !range) return <Skeleton />;
   const { status, settings, firstDay } = snapshot;

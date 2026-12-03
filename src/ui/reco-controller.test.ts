@@ -322,9 +322,11 @@ describe('createRecoController', () => {
       cold: false,
     });
     const movies: RecoFilter = { genre: null, format: 'movies' };
+    const saveFilter = vi.fn<(filter: RecoFilter) => void>();
     const startWith = async (filter?: RecoFilter): Promise<ReturnType<typeof createRecoController>> => {
       sw.handler = (type) => (type === 'GET_RECOMMENDATIONS' ? okResult(mixed()) : true);
-      const controller = createRecoController(filter ? { filter } : undefined);
+      saveFilter.mockClear();
+      const controller = createRecoController(filter ? { filter, saveFilter } : undefined);
       await settle();
       return controller;
     };
@@ -379,6 +381,21 @@ describe('createRecoController', () => {
       c.dispose();
     });
 
+    it('genre retenu présent dans le lot : rien d’enregistré', async () => {
+      const c = await startWith({ genre: 'Drama', format: 'all' });
+      expect(ready(c.store.get()).filter).toEqual({ genre: 'Drama', format: 'all' });
+      expect(saveFilter).not.toHaveBeenCalled();
+      c.dispose();
+    });
+
+    it('filtre actif, toutes les fiches déjà tirées : vide (pas filtered, décision du 2026-12-03)', async () => {
+      const c = await startWith();
+      for (let i = 0; i < 8; i++) c.another();
+      c.setFilter(movies);
+      expect(c.store.get().status).toBe('empty');
+      c.dispose();
+    });
+
     it('sans filtre, plus rien à tirer : vide (pas filtered)', async () => {
       const c = await startWith();
       for (let i = 0; i < 8; i++) c.another();
@@ -389,6 +406,8 @@ describe('createRecoController', () => {
     it('genre retenu absent du lot : filtre ramené à Tous, une fiche s’affiche', async () => {
       const c = await startWith({ genre: 'Horror', format: 'all' });
       expect(ready(c.store.get()).filter).toEqual(ALL_RECO_FILTER);
+      // Retenu aussi : le genre n'est plus relu (puis retiré) à chaque ouverture
+      expect(saveFilter).toHaveBeenCalledExactlyOnceWith(ALL_RECO_FILTER);
       c.dispose();
       // Le format retenu, lui, est gardé
       const films = await startWith({ genre: 'Horror', format: 'movies' });

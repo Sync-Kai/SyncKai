@@ -133,7 +133,8 @@ export function createWatchingController(deps: WatchingControllerDeps): Watching
     // 2. Revalidation par le service worker
     const response = callWorker('GET_WATCHING', force ? { service, force } : { service }, networkFailure);
     // Service worker lent ou bloqué (verrou du stockage…) : erreur affichée au bout du délai, mais la réponse
-    // reste attendue et s'applique si elle arrive (sauf requête plus récente : « Réessayer », autre source)
+    // s'applique si elle arrive (sauf requête plus récente : « Réessayer », autre source). La lecture se termine au
+    // délai : « Actualiser » n'attend pas une réponse qui peut ne jamais venir
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), popupTimeouts.watchingMs);
@@ -146,7 +147,7 @@ export function createWatchingController(deps: WatchingControllerDeps): Watching
     }
     log.warn('GET_WATCHING sans réponse après', popupTimeouts.watchingMs, 'ms');
     apply(current, service, cached, { ok: false, code: 'NETWORK', message: t('popup.swTimeout') });
-    apply(current, service, cached, await response);
+    void response.then((late) => apply(current, service, cached, late));
   }
 
   /** Affiche une réponse GET_WATCHING (ou l'erreur du délai), sauf si une requête plus récente est partie */

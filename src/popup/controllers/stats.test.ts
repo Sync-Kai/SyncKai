@@ -65,7 +65,7 @@ interface Harness {
   controller: ReturnType<typeof createStatsController>;
 }
 
-function harness(options: { anilist?: AccountState<unknown>; mal?: AccountState<unknown>; prefs?: SectionPrefs; defaultService?: TrackerId | null; refreshed?: Partial<Record<TrackerId, unknown>> } = {}): Harness {
+function harness(options: { anilist?: AccountState<unknown>; mal?: AccountState<unknown>; prefs?: SectionPrefs; defaultService?: TrackerId | null; refreshed?: Partial<Record<TrackerId, unknown>>; now?: () => number } = {}): Harness {
   const stores: Record<TrackerId, Store<AccountState<unknown>>> = {
     anilist: createStore<AccountState<unknown>>(options.anilist ?? { status: 'logged-in', viewer: ANILIST, error: null }),
     mal: createStore<AccountState<unknown>>(options.mal ?? { status: 'logged-in', viewer: MAL, error: null }),
@@ -85,7 +85,7 @@ function harness(options: { anilist?: AccountState<unknown>; mal?: AccountState<
         saved.push(patch);
       },
     },
-    now: () => NOW,
+    now: options.now ?? (() => NOW),
   });
   return { stores, refresh, saved, controller };
 }
@@ -283,6 +283,21 @@ describe('createStatsController', () => {
     controller.show();
     await settle();
     expect(viewOf(controller).remaining).toBeNull();
+  });
+
+  it('minuit passé, popup resté ouvert : la vue passe au nouveau jour sans autre action', async () => {
+    vi.useFakeTimers({ now: NOW });
+    try {
+      const { controller } = harness({ now: () => Date.now() });
+      controller.show();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(viewOf(controller).activity.bars.at(-1)?.key).toBe('2026-11-11');
+      await vi.advanceTimersByTimeAsync(12 * HOUR + 2_000);
+      expect(viewOf(controller).activity.bars.at(-1)?.key).toBe('2026-11-12');
+      controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('dispose : plus aucune mise à jour', async () => {

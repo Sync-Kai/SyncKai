@@ -598,6 +598,44 @@ describe('popup (bout en bout)', () => {
     await page.waitForFunction(() => document.querySelector('main [aria-busy="false"]') !== null);
   });
 
+  it('496 × 545 : « Actualiser » entier et cliquable, Activité défile jusqu’à sa fin, barre d’état visible', async () => {
+    const page = await openPopup();
+    await page.setViewport({ width: 496, height: 545 });
+    await page.waitForSelector(sel(`more-${SOLO}`));
+    await page.waitForFunction(() => document.querySelector('main [aria-busy="false"]') !== null);
+    const inMain = (selector: string): Promise<boolean> =>
+      page.$eval(selector, (el) => {
+        const r = el.getBoundingClientRect();
+        const m = document.querySelector('main')?.getBoundingClientRect();
+        return !!m && r.top >= m.top && r.bottom <= m.bottom && r.left >= m.left && r.right <= m.right;
+      });
+    expect(await inMain(sel('watching-refresh'))).toBe(true);
+    const before = (await sent(page, 'GET_WATCHING')).length;
+    await click(page, 'watching-refresh');
+    expect((await waitForMessage(page, 'GET_WATCHING', before + 1)).payload).toEqual({ service: 'anilist', force: true });
+
+    await click(page, 'rail-activity');
+    await page.waitForSelector('[data-screen="activity"] [data-activity] > *');
+    await page.$eval('main', (main) => {
+      main.scrollTop = main.scrollHeight;
+    });
+    const box = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const last = document.querySelector('[data-screen="activity"] [data-activity]')?.lastElementChild;
+      const footer = document.querySelector('footer')?.getBoundingClientRect();
+      if (!main || !last) return null;
+      return {
+        lastBottomGap: main.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom,
+        horizontal: main.scrollWidth - main.clientWidth,
+        footerInView: !!footer && footer.top >= 0 && footer.bottom <= window.innerHeight,
+      };
+    });
+    expect(box).not.toBeNull();
+    const { lastBottomGap, ...rest } = box ?? { lastBottomGap: -1 };
+    expect(rest).toEqual({ horizontal: 0, footerInView: true });
+    expect(lastBottomGap).toBeGreaterThanOrEqual(0);
+  });
+
   it('menu « ⋯ » : « Retirer de la liste » demande confirmation (focus sur « Annuler »), « Retirer » envoie REMOVE_FROM_LIST et retire la série', async () => {
     const page = await openPopup();
     await click(page, `more-${SOLO}`);
@@ -1639,7 +1677,7 @@ describe('popup (bout en bout)', () => {
     expect(await shownScreen(page)).toBe(2);
   });
 
-  it('état vide : une suggestion « Une idée ? » (fiche compacte) avec « Autre » et « Plus d’idées dans le panneau » ; démarrage à froid sans raison', async () => {
+  it('état vide : une suggestion « Une idée ? » (fiche compacte) avec « Autre » et « Plus d’idées » ; démarrage à froid sans raison', async () => {
     const page = await openPopup({ watching: 'empty' });
     await page.waitForSelector('[data-empty-reco] [data-reco-item]');
     expect(await text(page, '[data-empty-reco] h3')).toBe(fr('reco.idea'));

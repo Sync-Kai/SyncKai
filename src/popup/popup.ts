@@ -28,6 +28,7 @@ import { createAgendaController, type AgendaController } from '../ui/agenda-cont
 import { agendaSnapshot, type AgendaSnapshot } from '../ui/components/agenda';
 import { ALL_RECO_FILTER, type RecoFilter } from '../shared/recommendations';
 import { loadSectionPrefs, saveSectionPrefs, type SectionPrefs } from './controllers/section-prefs';
+import { createShownScreenFollower } from './shown-screen';
 import { createStatsController, type StatsController, type StatsView } from './controllers/stats';
 import { createQueueController } from './controllers/queue';
 import { createRatingsController } from './controllers/ratings';
@@ -516,7 +517,7 @@ void loadSectionPrefs().then((prefs) => {
 });
 function startReco(): void {
   if (reco) return;
-  const controller = createRecoController({ filter: sectionPrefs?.recoFilter ?? ALL_RECO_FILTER });
+  const controller = createRecoController({ filter: sectionPrefs?.recoFilter ?? ALL_RECO_FILTER, saveFilter: (filter) => void saveSectionPrefs({ recoFilter: filter }) });
   reco = controller;
   const stop = controller.store.subscribe((view) => recoState.set(view));
   window.addEventListener('pagehide', () => {
@@ -770,24 +771,13 @@ function markSequelsSeen(): void {
 }
 uiStore.subscribe(markSequelsSeen);
 sequelsStore.subscribe(markSequelsSeen);
-// Section affichée (celle quittée pendant les Réglages) : « Pour toi », Agenda et Stats créent ici leur contrôleur à la
-// première apparition ; rien ne part avant
-/** Dernière section affichée : l'Agenda et Stats sont relus quand elle devient la leur, pas à chaque changement d'état de l'interface */
-let agendaShownBefore: Screen | null = null;
-function followShownScreen(): void {
-  const { screen, previous } = uiStore.get();
-  const shown = screen === 'settings' ? previous : screen;
-  if (shown === 'foryou') startReco();
-  if (shown === agendaShownBefore) return;
-  agendaShownBefore = shown;
-  if (shown === 'agenda') startAgenda();
-  if (shown === 'stats') showStats();
-}
-uiStore.subscribe(followShownScreen);
+// Section affichée : « Pour toi », Agenda et Stats créent ici leur contrôleur à la première apparition ; rien ne part avant
+const shownScreen = createShownScreenFollower({ foryou: startReco, agenda: startAgenda, stats: showStats });
+uiStore.subscribe(shownScreen.follow);
 onLocaleChange(() => {
-  if (agendaShownBefore === 'agenda') agenda?.activate();
+  if (shownScreen.lastShown() === 'agenda') agenda?.activate();
   // Temps à rattraper composé dans la langue : recalculé
-  if (agendaShownBefore === 'stats') stats?.show();
+  if (shownScreen.lastShown() === 'stats') stats?.show();
 });
 // Accès accordé ou retiré pendant que le popup est ouvert (about:addons, autre fenêtre) : accès optionnels relus par leur store
 platformAccessStore.onPermissionsChange(() => void checkHostAccess());

@@ -205,6 +205,24 @@ describe('createWatchingController : chargement', () => {
     expect(ctl.store.get()).toEqual({ status: 'ready', service: 'anilist', list: late, refreshing: false, error: null });
   });
 
+  it('« Actualiser » sans réponse après le délai : un nouveau clic relit (la lecture ne reste pas « en cours »)', async () => {
+    connect('anilist');
+    await settle();
+    lastCall('GET_WATCHING').resolve({ ok: true, data: list('anilist', [FRIEREN]) });
+    await settle();
+
+    void ctl.refresh();
+    await settle();
+    expect(calls('GET_WATCHING')).toHaveLength(2);
+    vi.advanceTimersByTime(popupTimeouts.watchingMs);
+    await settle();
+    expect(ctl.store.get()).toMatchObject({ status: 'ready', refreshing: false, error: t('popup.swTimeout') });
+
+    void ctl.refresh();
+    await settle();
+    expect(calls('GET_WATCHING')).toHaveLength(3);
+  });
+
   it('service affiché : « Fiche ouverte par défaut » des réglages s’il est connecté, sinon le seul service connecté', async () => {
     preferred.set('mal');
     connect('anilist', 'mal');

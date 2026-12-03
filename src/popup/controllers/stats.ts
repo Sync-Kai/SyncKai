@@ -113,10 +113,20 @@ export function createStatsController(deps: StatsControllerDeps): StatsControlle
 
   const store = createStore<StatsView | null>(null);
 
+  /** Popup resté ouvert après minuit : jours de l'activité recalculés (aujourd'hui, barres de la période) */
+  let midnightTimer: ReturnType<typeof setTimeout> | undefined;
+  function armMidnight(): void {
+    clearTimeout(midnightTimer);
+    const at = new Date(now());
+    const next = new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1).getTime();
+    midnightTimer = setTimeout(update, next - at.getTime() + 1_000);
+  }
+
   function update(): void {
     if (disposed || !loaded) return;
     const next = view();
     store.set(next);
+    armMidnight();
     // Profil arrivé après l'affichage (lecture des sessions en cours à l'ouverture) : fraîcheur jugée à ce moment
     if (next.service !== null) void ensureFresh(next.service);
   }
@@ -190,6 +200,7 @@ export function createStatsController(deps: StatsControllerDeps): StatsControlle
     },
     dispose() {
       disposed = true;
+      clearTimeout(midnightTimer);
       for (const unsubscribe of unsubscribers) unsubscribe();
     },
   };

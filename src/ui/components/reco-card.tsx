@@ -123,12 +123,15 @@ export function RecoCard({ item: liveItem, compact = false, view: liveView, onAn
     onAnother();
   };
 
-  // Pendant le tour du dé la fiche affichée n'est plus celle du contrôleur : ajouter ou écarter agirait sur une série jamais vue
+  // Pendant le tour du dé la fiche affichée n'est plus celle du contrôleur : ajouter, écarter ou annuler agirait sur une autre série
   const add = (): void => {
     if (!held) onAdd();
   };
   const dismiss = (): void => {
     if (!held) onDismiss();
+  };
+  const undo = (): void => {
+    if (!held) onUndo();
   };
 
   const notOnMal = view.malOnly && card.idMal === null;
@@ -192,7 +195,7 @@ export function RecoCard({ item: liveItem, compact = false, view: liveView, onAn
           <span class="inline-flex min-w-0 items-center gap-1 rounded-panel bg-raised py-0.5 pl-3 pr-1 text-secondary text-muted">
             {/* Titre long ou traduction longue : le message passe à la ligne au lieu d'être tronqué */}
             <span class="min-w-0 break-words">{t('reco.dismissed', { title: view.dismissedTitle ?? '' })}</span>
-            <Button variant="text" size="sm" focusKey="reco-undo" onClick={onUndo}>
+            <Button variant="text" size="sm" focusKey="reco-undo" onClick={undo}>
               {t('reco.undo')}
             </Button>
           </span>

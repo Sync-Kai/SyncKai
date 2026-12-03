@@ -286,6 +286,22 @@ describe('panneau latéral (bout en bout)', () => {
     await page.waitForSelector('[data-sequel-group]', { hidden: true });
   });
 
+  it('Agenda défilé : navigation collée au haut de la zone défilante, sans bande de 4 px au-dessus', async () => {
+    const page = await openPanel({ tab: 'agenda' });
+    await page.setViewport({ width: 400, height: 600 });
+    await page.waitForSelector('[data-agenda-day]');
+    const gap = await page.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('[data-scroll-root]');
+      const nav = document.querySelector('[data-agenda-nav]');
+      if (!root || !nav) return null;
+      root.scrollTop = root.scrollHeight;
+      // Semaine plus haute que la zone : la navigation est bien collée, pas à sa place d'origine
+      if (root.scrollTop === 0) return 'no-scroll';
+      return nav.getBoundingClientRect().top - root.getBoundingClientRect().top;
+    });
+    expect(gap).toBe(0);
+  });
+
   it('barre d’état (même composant que le popup) : en bas de chaque onglet ; sans chrome.action.openPopup, message en texte', async () => {
     const page = await openPanel({ tab: 'agenda' });
     await page.waitForSelector('[data-status-bar] footer [data-focus="chip-anilist"]');

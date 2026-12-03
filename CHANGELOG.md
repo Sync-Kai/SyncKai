@@ -52,6 +52,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 - **History import**: *Create N reviews* with more than 200 seasons checked no longer fails with an unexpected error: it creates the reviews that fit.
 - **History import**: a series you excluded after the analysis is no longer written by *Update*: it is skipped as « Series excluded from sync ».
 - **Sequel alerts** with release alerts off no longer wake SyncKai every hour: the daily sequel check now has its own once-a-day alarm (6 hours later after a failed check), and the hourly alarm only runs while release alerts are on.
+- **My series**: when the list is slow to load, *Refresh* works again as soon as the error shows, instead of doing nothing until the late answer arrives; its spinning icon is no longer greyed out.
+- **Stats**: a popup left open past midnight moves the activity to the new day, and coming back from *Settings* reads the stats again.
+- **For you**: a remembered genre that is no longer among the suggestions is forgotten for good instead of being dropped again at each opening; *Undo* clicked while the next card rolls in no longer acts.
+- **Schedule**: in the popup it opens on *Week* at each visit, also when you had picked *Announced* last time; in the side panel, scrolling the week no longer leaves a 4 px strip above the sticky week bar.
 
 ### Security
 

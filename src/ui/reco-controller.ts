@@ -36,8 +36,11 @@ export interface RecoController {
   dispose(): void;
 }
 
-/** `filter` : filtre de départ (le panneau n'en passe pas : toujours ALL_RECO_FILTER) */
-export function createRecoController(options: { filter?: RecoFilter } = {}): RecoController {
+/**
+ * `filter` : filtre de départ (le panneau n'en passe pas : toujours ALL_RECO_FILTER) ; `saveFilter` : filtre retenu
+ * ramené par le contrôleur lui-même (genre absent du lot), à enregistrer comme un choix de l'utilisateur
+ */
+export function createRecoController(options: { filter?: RecoFilter; saveFilter?: (filter: RecoFilter) => void } = {}): RecoController {
   const store = createStore<RecoView>({ status: 'loading' });
   let batch: RecoBatch | null = null;
   let malOnly = false;
@@ -62,7 +65,8 @@ export function createRecoController(options: { filter?: RecoFilter } = {}): Rec
 
   /**
    * Tire la suivante dans le filtre, hors des fiches déjà tirées. Plus aucune fiche dans le filtre : état `filtered`
-   * (il reste des fiches hors filtre) ; plus aucune du tout : état vide
+   * (il reste des fiches hors filtre) ; plus aucune du tout : état vide, même filtre actif (le retirer ne montrerait
+   * rien de nouveau, décision du 2026-12-03)
    */
   function draw(): void {
     if (!batch) {
@@ -87,7 +91,10 @@ export function createRecoController(options: { filter?: RecoFilter } = {}): Rec
       batch = result.batch;
       malOnly = result.malOnly;
       // Genre retenu absent du nouveau lot : retiré, jamais un « aucune fiche » permanent
-      if (filter.genre !== null && !recoGenres(batch).includes(filter.genre)) filter = { ...filter, genre: null };
+      if (filter.genre !== null && !recoGenres(batch).includes(filter.genre)) {
+        filter = { ...filter, genre: null };
+        options.saveFilter?.(filter);
+      }
       draw();
     } else if (result.code === 'NO_ACCOUNT') {
       store.set({ status: 'none' });
