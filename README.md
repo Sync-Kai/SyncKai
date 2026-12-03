@@ -142,7 +142,7 @@ SyncKai has no server and collects no usage data.
 - OAuth tokens are stored encrypted (AES-GCM, non-exportable key) and only sent back to the service that issued them.
 - The extension only contacts AniList, MyAnimeList and the streaming sites you use (Crunchyroll credit markers, your Crunchyroll, ADN or Netflix history when you start an import, Netflix episode metadata when Netflix is turned on). On Disney+ and Prime Video, nothing is requested: SyncKai only reads what the page and the player already receive. The same goes for the Crunchyroll season data (year, episode count, runtime) used to tell same-title series apart: read from the site's own responses, never its request headers or your token.
 
-Permissions: `storage`, `identity` (sign-in), `alarms` (release alerts, retries), `notifications`, `sidePanel`, `scripting`, host access to Crunchyroll, ADN, AniList and MyAnimeList, and optional access to Netflix, Disney+ and Prime Video.
+Permissions: `storage`, `identity` (sign-in), `alarms` (release and sequel alerts, retries, resuming background tasks), `notifications`, `sidePanel`, `scripting`, host access to Crunchyroll, ADN, AniList and MyAnimeList, and optional access to Netflix, Disney+ and Prime Video.
 
 Full details in [PRIVACY.md](PRIVACY.md).
 
