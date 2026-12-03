@@ -28,9 +28,9 @@ describe('StatusBar', () => {
   it('pied de page de 48 px (jeton h-status-bar), message role="status" en text-secondary muted, jamais souligné', async () => {
     await show(<StatusBar accounts={ACCOUNTS} message={{ text: 'il y a 5 min', tone: 'ok', icon: 'checkCircle', title: 'Tout est synchronisé' }} />);
     expect($('footer')?.className).toContain('h-status-bar');
-    const status = $('[role="status"]');
     const message = $('[data-status-message]');
-    expect(status?.contains(message)).toBe(true);
+    // Message visible hors de la région vivante (UI-05) : il change sans être relu
+    expect($('[role="status"]')?.contains(message)).toBe(false);
     expect(message?.textContent).toBe('il y a 5 min');
     expect(message?.getAttribute('title')).toBe('Tout est synchronisé');
     expect(message?.className).toContain('text-secondary');
@@ -116,17 +116,17 @@ describe('StatusBar', () => {
 
   it('nom accessible d’un message en texte : copie hors écran, texte visible masqué au lecteur d’écran', async () => {
     await show(<StatusBar accounts={ACCOUNTS} message={{ text: 'il y a 5 min', tone: 'ok', icon: 'check', label: 'Tout est synchronisé · il y a 5 min' }} />);
-    expect($('[role="status"] .sr-only')?.textContent).toBe('Tout est synchronisé · il y a 5 min');
+    expect($('[data-status-message] .sr-only')?.textContent).toBe('Tout est synchronisé · il y a 5 min');
     expect($('[data-status-message] .truncate')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('sans logo : message à gauche ; sans icône : point muted', async () => {
     await show(<StatusBar accounts={[]} message={{ text: 'Aucun compte connecté', tone: 'muted', icon: null }} />);
-    expect($('[role="status"]')?.className).not.toContain('ml-auto');
+    expect($('[data-status-message]')?.parentElement?.className).not.toContain('ml-auto');
     expect($('[data-status-dot]')).not.toBeNull();
     expect($('[data-status-icon]')).toBeNull();
     await show(<StatusBar accounts={ACCOUNTS} message={{ text: 'il y a 5 min', tone: 'ok', icon: 'check' }} />);
-    expect($('[role="status"]')?.className).toContain('ml-auto');
+    expect($('[data-status-message]')?.parentElement?.className).toContain('ml-auto');
   });
 
   it('contenu de fin (masquer, reconnecter) et barre de progression décorative', async () => {

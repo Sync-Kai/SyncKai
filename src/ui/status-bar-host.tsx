@@ -39,6 +39,8 @@ export interface StatusBarHostDeps {
 
 interface View {
   message: StatusBarMessage | null;
+  /** Texte annoncé ; absent : celui du message (compte d'événements, jamais une heure ni un avancement) */
+  announcement?: string;
   trailing?: ComponentChildren;
   progress?: number | null;
 }
@@ -97,11 +99,15 @@ function viewOf(state: StatusBarState, actions: Actions): View {
       const progress = progressOf(state.done, state.total);
       if (state.job === 'align') {
         const text = t('compare.bulk.running', { done: state.done, total: state.total });
-        return { message: { text, title: text, tone: 'info', icon: 'sync', focusKey: 'footer-job', onClick: deps.openCompare }, progress };
+        return { message: { text, title: text, tone: 'info', icon: 'sync', focusKey: 'footer-job', onClick: deps.openCompare }, progress, announcement: t('compare.job.progressAria') };
       }
       const platform = state.platform ?? 'crunchyroll';
       const text = t('footer.importProgress', { platform: PLATFORMS[platform].label, done: state.done, total: state.total });
-      return { message: { text, title: text, tone: 'info', icon: 'download', focusKey: 'footer-job', onClick: () => deps.openImport(platform) }, progress };
+      return {
+        message: { text, title: text, tone: 'info', icon: 'download', focusKey: 'footer-job', onClick: () => deps.openImport(platform) },
+        progress,
+        announcement: `${PLATFORMS[platform].label} · ${t('import.importing')}`,
+      };
     }
     case 'import-ready': {
       const text = tp('footer.importReady', state.count);
@@ -127,6 +133,7 @@ function viewOf(state: StatusBarState, actions: Actions): View {
             : undefined,
         },
         trailing: dismiss('syncs', actions),
+        announcement: `${state.series} · ${text}`,
       };
     }
     case 'import-done': {
@@ -156,7 +163,7 @@ function viewOf(state: StatusBarState, actions: Actions): View {
       const allSynced = t('footer.allSynced');
       if (state.lastSyncAt === null) return { message: { text: allSynced, title: allSynced, tone: 'ok', icon: 'check' } };
       const relative = formatRelativeTime(state.lastSyncAt, actions.now);
-      return { message: { text: relative, title: allSynced, label: `${allSynced} · ${relative}`, tone: 'ok', icon: 'check' } };
+      return { message: { text: relative, title: allSynced, label: `${allSynced} · ${relative}`, tone: 'ok', icon: 'check' }, announcement: allSynced };
     }
   }
 }
@@ -204,7 +211,15 @@ function StatusBarHost({ deps, source }: { deps: StatusBarHostDeps; source: Stat
   const view = viewOf(state, actions);
   return (
     <div ref={root} class="contents" data-status-bar="">
-      <StatusBar accounts={logos} message={view.message} trailing={view.trailing} progress={view.progress ?? null} menu={menu} accountsRef={accountsArea} />
+      <StatusBar
+        accounts={logos}
+        message={view.message}
+        trailing={view.trailing}
+        progress={view.progress ?? null}
+        menu={menu}
+        accountsRef={accountsArea}
+        announcement={view.announcement ?? view.message?.text ?? ''}
+      />
     </div>
   );
 }

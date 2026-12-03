@@ -169,6 +169,9 @@ export function NotificationsPage({ ctx, check, sequelCheck }: NotificationsPage
 
   const sequelsOn = s.sequelAlerts;
   const sequelLine = formatSequelStatus(latestSequels(data.sequels, sequelChecking.result), now);
+  // Régions vivantes : seulement le début et la fin d'une vérification lancée ici, lue à son heure (« à l'instant ») pour ne pas vieillir
+  const airingLive = checking.pending ? t('settings.airing.checking') : checking.result ? formatAiringStatus(checking.result, checking.result.checkedAt).text : '';
+  const sequelLive = sequelChecking.pending ? t('settings.airing.checking') : sequelChecking.result ? formatSequelStatus(sequelChecking.result, sequelChecking.result.checkedAt).text : '';
 
   async function checkSequels(): Promise<void> {
     if (sequelCheck.get().pending) return;
@@ -243,8 +246,11 @@ export function NotificationsPage({ ctx, check, sequelCheck }: NotificationsPage
           </div>
           <div class="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3 before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-line">
             <span class="flex min-w-0 flex-1 basis-40 flex-col gap-0.5 text-secondary">
-              <span class={line.tone === 'danger' && !checking.pending ? 'font-bold text-danger' : 'text-muted'} role="status" aria-live="polite" data-airing-status={line.tone}>
+              <span class={line.tone === 'danger' && !checking.pending ? 'font-bold text-danger' : 'text-muted'} data-airing-status={line.tone}>
                 {checking.pending ? t('settings.airing.checking') : line.text}
+              </span>
+              <span class="sr-only" role="status">
+                {airingLive}
               </span>
               {!enabled && <span class="text-muted">{t('settings.airing.enableFirst')}</span>}
             </span>
@@ -271,8 +277,11 @@ export function NotificationsPage({ ctx, check, sequelCheck }: NotificationsPage
           />
           <div class="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3 before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-line">
             <span class="min-w-0 flex-1 basis-40 text-secondary">
-              <span class={sequelLine.tone === 'danger' && !sequelChecking.pending ? 'font-bold text-danger' : 'text-muted'} role="status" aria-live="polite" data-sequels-status={sequelLine.tone}>
+              <span class={sequelLine.tone === 'danger' && !sequelChecking.pending ? 'font-bold text-danger' : 'text-muted'} data-sequels-status={sequelLine.tone}>
                 {sequelChecking.pending ? t('settings.airing.checking') : sequelLine.text}
+              </span>
+              <span class="sr-only" role="status">
+                {sequelLive}
               </span>
             </span>
             <Button size="sm" busy={sequelChecking.pending} disabled={!sequelsOn} focusKey="sequels-check" onClick={() => void checkSequels()}>

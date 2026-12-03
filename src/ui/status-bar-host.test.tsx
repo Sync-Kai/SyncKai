@@ -62,7 +62,9 @@ let refresh: ReturnType<typeof vi.fn<(service: TrackerId) => Promise<void>>>;
 let dispose: (() => void) | null;
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => container.querySelector<T>(selector);
+/** Région vivante (texte annoncé) et message visible */
 const statusText = (): string => $('[role="status"]')?.textContent ?? '';
+const messageText = (): string => $('[data-status-message]')?.textContent ?? '';
 
 async function mount(patch: Partial<StatusBarHostDeps> = {}): Promise<void> {
   await act(() => {
@@ -108,8 +110,8 @@ describe('mountStatusBar', () => {
     await mount();
     const message = $('[data-status-message]');
     expect(message?.getAttribute('title')).toBe(t('footer.allSynced'));
-    expect(statusText()).toContain(formatRelativeTime(NOW - 5 * 24 * 60 * MIN, NOW));
-    expect($('[role="status"] .sr-only')?.textContent).toBe(`${t('footer.allSynced')} · ${formatRelativeTime(NOW - 5 * 24 * 60 * MIN, NOW)}`);
+    expect(messageText()).toContain(formatRelativeTime(NOW - 5 * 24 * 60 * MIN, NOW));
+    expect($('[data-status-message] .sr-only')?.textContent).toBe(`${t('footer.allSynced')} · ${formatRelativeTime(NOW - 5 * 24 * 60 * MIN, NOW)}`);
     const chip = $<HTMLButtonElement>('[data-focus="chip-anilist"]');
     expect(chip?.getAttribute('aria-label')).toBe(t('accountMenu.label', { service: 'AniList' }));
     expect(chip?.getAttribute('aria-haspopup')).toBe('menu');
@@ -123,6 +125,7 @@ describe('mountStatusBar', () => {
     await mount();
     expect($('[data-status-series]')?.textContent).toBe('Frieren');
     expect($('[data-status-line]')?.textContent).toBe(t('footer.syncedEpisode', { episode: 6 }));
+    expect(statusText()).toBe(`Frieren · ${t('footer.syncedEpisode', { episode: 6 })}`);
     $<HTMLButtonElement>('[data-focus="footer-dismiss"]')?.click();
     expect(markSeen).toHaveBeenCalledWith('syncs', NOW);
     $<HTMLButtonElement>('[data-focus="footer-synced"]')?.click();
@@ -174,7 +177,8 @@ describe('mountStatusBar', () => {
   it('import en cours : progression et page d’import de la plateforme ; terminé : × marque l’import vu', async () => {
     data.set({ ...EMPTY, importJob: { phase: 'apply', status: 'running', done: 42, total: 120, updated: 0, updatedAt: NOW - MIN, platform: 'adn', planItems: null } });
     await mount();
-    expect(statusText()).toContain(t('footer.importProgress', { platform: 'ADN', done: 42, total: 120 }));
+    expect(messageText()).toContain(t('footer.importProgress', { platform: 'ADN', done: 42, total: 120 }));
+    expect(statusText()).toBe(`ADN · ${t('import.importing')}`);
     expect($<HTMLElement>('[data-status-progress] span')?.style.width).toBe('35%');
     $<HTMLButtonElement>('[data-focus="footer-job"]')?.click();
     expect(deps.openImport).toHaveBeenCalledWith('adn');
@@ -188,7 +192,8 @@ describe('mountStatusBar', () => {
   it('alignement en cours : page des Écarts (Réglages › Mes données), pas l’Activité', async () => {
     data.set({ ...EMPTY, alignJob: { status: 'running', done: 3, total: 10, updatedAt: NOW - MIN } });
     await mount();
-    expect(statusText()).toContain(t('compare.bulk.running', { done: 3, total: 10 }));
+    expect(messageText()).toContain(t('compare.bulk.running', { done: 3, total: 10 }));
+    expect(statusText()).toBe(t('compare.job.progressAria'));
     $<HTMLButtonElement>('[data-focus="footer-job"]')?.click();
     expect(deps.openCompare).toHaveBeenCalledTimes(1);
     expect(deps.openActivity).not.toHaveBeenCalled();
@@ -199,6 +204,53 @@ describe('mountStatusBar', () => {
     expect($('[data-status-message]')?.textContent).toContain(t('footer.allSynced'));
     await act(() => setLocale('en'));
     expect($('[data-status-message]')?.textContent).toContain('Everything is synced');
+  });
+
+  describe('région vivante (UI-05) : annonce le genre d’état et la série, jamais l’heure relative ni un compteur', () => {
+    let clock: number;
+    beforeEach(() => {
+      clock = NOW;
+      deps.now = () => clock;
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    });
+    afterEach(() => vi.useRealTimers());
+    const tick = (ms: number): Promise<void> =>
+      act(() => {
+        clock += ms;
+        vi.advanceTimersByTime(ms);
+      });
+
+    it('« à jour » : 60 s plus tard, date visible vieillie, texte annoncé inchangé', async () => {
+      data.set({ ...EMPTY, recentSyncs: [recent(1, NOW - 5 * MIN)], syncsSeenAt: NOW });
+      await mount();
+      const live = statusText();
+      await tick(60_000);
+      expect($('[data-status-message]')?.textContent).toContain(formatRelativeTime(NOW - 5 * MIN, NOW + MIN));
+      expect(statusText()).toBe(live);
+      expect(live).toBe(t('footer.allSynced'));
+    });
+
+    it('import 42 → 43 / 120 : texte annoncé inchangé', async () => {
+      const job = { phase: 'apply', status: 'running', done: 42, total: 120, updated: 0, updatedAt: NOW - MIN, platform: 'adn', planItems: null } as const;
+      data.set({ ...EMPTY, importJob: job });
+      await mount();
+      const live = statusText();
+      expect(live).not.toBe('');
+      await update({ importJob: { ...job, done: 43 } });
+      expect($('[data-status-message]')?.textContent).toContain('43');
+      expect(statusText()).toBe(live);
+    });
+
+    it('changement d’état (à jour → échec) : annoncé une fois, pas relu au tic suivant', async () => {
+      await mount();
+      const before = statusText();
+      await update({ queue: { failed: 2, pending: 0 } });
+      const after = statusText();
+      expect(after).not.toBe(before);
+      expect(after).toBe(tp('footer.queueFailed', 2));
+      await tick(60_000);
+      expect(statusText()).toBe(after);
+    });
   });
 
   it('dispose : arbre démonté, source libérée', async () => {

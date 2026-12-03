@@ -52,6 +52,8 @@ export interface StatusBarProps {
   menu?: ComponentChildren;
   /** Zone des logos et du menu (fermeture du menu par un clic extérieur) */
   accountsRef?: Ref<HTMLSpanElement>;
+  /** Texte de la région vivante (hors écran) : genre d'état et série, jamais l'heure relative ni un compteur d'avancement */
+  announcement?: string;
 }
 
 function AccountLogo({ account }: { account: StatusBarAccount }) {
@@ -140,7 +142,7 @@ function Message({ message }: { message: StatusBarMessage }) {
   );
 }
 
-export function StatusBar({ accounts, message, trailing, progress = null, menu, accountsRef }: StatusBarProps) {
+export function StatusBar({ accounts, message, trailing, progress = null, menu, accountsRef, announcement = '' }: StatusBarProps) {
   const shown = accounts.filter((account) => account.state !== 'none');
   return (
     <footer class="relative flex h-status-bar shrink-0 items-center gap-2 border-t border-line bg-surface px-4">
@@ -152,8 +154,12 @@ export function StatusBar({ accounts, message, trailing, progress = null, menu, 
           {menu}
         </span>
       )}
-      {/* Région vivante : un changement d'état est annoncé sans prendre le focus. Sans logo : message à gauche */}
-      <div class={`flex min-w-0 items-center ${shown.length > 0 ? 'ml-auto' : ''}`} role="status">
+      {/* Région vivante à part : le message visible (« il y a 7 min », « 42 / 120 ») change sans être relu ; seul un changement d'état est annoncé */}
+      <span class="sr-only" role="status">
+        {announcement}
+      </span>
+      {/* Sans logo : message à gauche */}
+      <div class={`flex min-w-0 items-center ${shown.length > 0 ? 'ml-auto' : ''}`}>
         {message && <Message message={message} />}
       </div>
       {trailing}

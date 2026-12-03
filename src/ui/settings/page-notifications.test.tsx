@@ -161,6 +161,41 @@ describe('NotificationsPage (maquettes Notifications, NotificationsAlertes)', ()
       expect($('[data-sequels-status]')?.textContent).toContain(t('settings.sequels.found_other', { count: 3 }));
     });
 
+    it('région vivante (UI-05) : annonce le début et la fin d’une vérification, jamais le vieillissement de « Dernière vérification »', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      try {
+        const live = (): string[] => [...container.querySelectorAll('[role="status"]')].map((node) => node.textContent ?? '');
+        let answer: (value: SequelCheckResult) => void = () => undefined;
+        sent.answer.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+        await mount(DEFAULT_SETTINGS, { sequels: sequelResult() });
+        const idle = live();
+        // Une heure passe : la ligne visible vieillit, rien n'est relu
+        await act(() => {
+          vi.advanceTimersByTime(3_600_000);
+        });
+        expect($('[data-sequels-status]')?.textContent).toContain(t('time.hoursAgo', { count: 4 }));
+        expect(live()).toEqual(idle);
+        await act(() => $<HTMLButtonElement>('[data-focus="sequels-check"]')?.click());
+        const started = live();
+        expect(started).not.toEqual(idle);
+        expect(started).toContain(t('settings.airing.checking'));
+        await act(async () => {
+          answer(sequelResult({ checkedAt: Date.now(), found: 3 }));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        const ended = live();
+        expect(ended).not.toEqual(started);
+        expect(ended.join(' ')).toContain(t('settings.sequels.found_other', { count: 3 }));
+        await act(() => {
+          vi.advanceTimersByTime(5 * 60_000);
+        });
+        expect($('[data-sequels-status]')?.textContent).toContain(t('time.minutesAgo', { count: 5 }));
+        expect(live()).toEqual(ended);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('« Réafficher N suites » : visible seulement avec des suites masquées, envoie UPDATE_SEQUELS restore', async () => {
       await mount();
       expect($('[data-focus="sequels-restore"]')).toBeNull();
