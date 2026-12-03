@@ -14,7 +14,7 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 - **A test for a throwing pass** would pin that the sequel keep-alive interval is cleared (`src/background/sequels/check.ts` › `withKeepAlive`). `finally` already guarantees it.
 
 ## Recommendations
-- **`onUndo` is unguarded during the dice turn** (`src/ui/components/reco-card.tsx`). Likely benign: the held view is the dismissed card.
+- ~~**`onUndo` is unguarded during the dice turn** (`src/ui/components/reco-card.tsx`). Likely benign: the held view is the dismissed card.~~ Guarded like *Add* and *Not interested* in `544e52f` (`bugfix/popup-followups`).
 - **A reduced-motion test is missing:** « Autre », then « + À regarder », must act at once.
 
 ## Watch order
@@ -36,36 +36,39 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 
 ## From the tester-feedback reviews (2026-11-11)
 
-- **The refresh flag stays stuck after the worker timeout.** After `popupTimeouts.watchingMs` (`src/popup/controllers/watching.ts`), the error shows with `refreshing: false`, but `refreshInFlight` stays `true` until the late answer arrives. « Actualiser » then looks active and does nothing. « Réessayer » still works.
-- **The busy icon is dimmed** by `aria-disabled:opacity-50` while it spins. `watching.refresh` also sits between `watching.sortMenu` and `watching.sortTrigger` in the catalogs, out of alphabetical order.
+- ~~**The refresh flag stays stuck after the worker timeout.** After `popupTimeouts.watchingMs` (`src/popup/controllers/watching.ts`), the error shows with `refreshing: false`, but `refreshInFlight` stays `true` until the late answer arrives. « Actualiser » then looks active and does nothing. « Réessayer » still works.~~ The read ends at the timeout, the late answer still applies: `544e52f`.
+- ~~**The busy icon is dimmed** by `aria-disabled:opacity-50` while it spins. `watching.refresh` also sits between `watching.sortMenu` and `watching.sortTrigger` in the catalogs, out of alphabetical order.~~ Not dimmed any more (`544e52f`); key moved in the 21 catalogs and `docs/i18n/context.json` (`b6e17a2`).
 - **The announced-sequels check** (`src/background/sequels/listed.ts`):
   - with both services connected, only AniList is checked, so a sequel added on MyAnimeList only stays until the daily pass;
   - the throttle key is not cleared at logout, which the session epochs make harmless;
   - no assertion checks that the removed ids stay in `known`;
   - there is no unit test of the popup's `visible` wiring;
   - the MAL memo lasts 5 min while the throttle lasts 10.
-- **No reduced-height e2e covers Activité** or the refresh button: only « Mes séries » is tested at 545 px.
+- ~~**No reduced-height e2e covers Activité** or the refresh button: only « Mes séries » is tested at 545 px.~~ `popup.e2e.ts` « 496 × 545 : « Actualiser » entier et cliquable, Activité défile jusqu’à sa fin » (`544e52f`).
 
 ## From the popup rail sections reviews (2026-11-11)
 
 **Pour toi**
 - No test of a filter change during the dice turn.
 - The empty-list card and « Pour toi » can each show a card that the other has just added or dismissed. Nothing is written twice.
-- « vide » versus « filtré » when every card has been drawn.
-- The genre fallback is not saved.
-- The e2e title still says « Plus d'idées dans le panneau » (`scripts/e2e/popup.e2e.ts`).
+- ~~« vide » versus « filtré » when every card has been drawn.~~ Accepted: « vide » (owner's decision E of 2026-12-03), guard test in `reco-controller.test.ts`, noted in `docs/memory/architecture.md` (`544e52f`).
+- ~~The genre fallback is not saved.~~ Saved through `saveFilter` (`544e52f`).
+- ~~The e2e title still says « Plus d'idées dans le panneau » (`scripts/e2e/popup.e2e.ts`).~~ Renamed (`544e52f`).
 
 **Popup Agenda**
-- « Annoncées » stays selected across visits, while the code comment says « Semaine » at each opening.
-- `agendaShownBefore` is misnamed: it also drives Stats. Rename it `lastShown`.
-- The panel has a 4 px gap above its sticky nav; it existed before.
+- ~~« Annoncées » stays selected across visits, while the code comment says « Semaine » at each opening.~~ « Semaine » at each visit (owner's decision D of 2026-12-03, `544e52f`).
+- ~~`agendaShownBefore` is misnamed: it also drives Stats. Rename it `lastShown`.~~ `lastShown` in `src/popup/shown-screen.ts` (`544e52f`).
+- ~~The panel has a 4 px gap above its sticky nav; it existed before.~~ The tabpanel's `pt-1` showing above `top-0`: `-top-1` as in the popup, e2e in `sidepanel.e2e.ts` (`544e52f`).
 
 **Stats**
 - ~~After a Backup import made while the session had already expired and no viewer was cached, the `stats.ts` fallback can show another account's part. Either soften the PRIVACY sentence or use only the cached ids.~~ Fixed in `889c6ca` (owner's decision A (a): cached ids only).
 - ~~« depuis le {today} » shows for a foreign part.~~ Fixed in `889c6ca` (`ActivitySummary.foreign`).
 - Settings → back to Stats does not call `show()`.
+- After a Backup import made while the session had already expired and no viewer was cached, the `stats.ts` fallback can show another account's part. Either soften the PRIVACY sentence or use only the cached ids.
+- « depuis le {today} » shows for a foreign part.
+- ~~Settings → back to Stats does not call `show()`.~~ Fixed in `544e52f` (`shown-screen.test.ts`).
 - `ensureFresh` runs on every update (bounded by `checked`).
-- The day can be off by one past midnight while the popup stays open.
+- ~~The day can be off by one past midnight while the popup stays open.~~ Rebuilt at local midnight (`544e52f`).
 
 **Activity history**
 - ~~Mixed last-session endings: the owner should confirm the behaviour.~~ Fixed in `889c6ca` (owner's decision B (b): a voluntary sign-out of a service drops its part).
