@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../../i18n';
-import { newestFirst, type SequelRecord } from '../../shared/sequels';
+import { addedListStatus, newestFirst, type SequelRecord } from '../../shared/sequels';
 import type { SyncOutcome } from '../../shared/sync.types';
 import { addSequelToPlanning, checkShownSequels, sequelAddResult, updateSequels } from '../sequel-actions';
 
@@ -49,7 +49,7 @@ export function useSequelActions(records: readonly SequelRecord[], shown = true,
     const result = sequelAddResult(outcome, t('error.unexpectedAdd'));
     // Résultat noté avant le retrait du stockage : la ligne ne disparaît jamais entre les deux
     setOutcomes((current) => new Map(current).set(id, { record, outcome }));
-    if (result.kind === 'ended') await updateSequels([id], 'listed');
+    if (result.kind === 'ended') await updateSequels([id], 'listed', addedListStatus(outcome));
     withBusy(id, false);
   };
 

@@ -371,7 +371,7 @@ describe('Ordre de visionnage : suites annoncées (badge et « + À regarder »)
     await showSequel({});
     await click('[data-focus="relation-add-20"]');
     expect(addToPlanning).toHaveBeenCalledWith({ mediaId: 20, malId: 200 });
-    expect(updateSequels).toHaveBeenCalledWith([20], 'listed');
+    expect(updateSequels).toHaveBeenCalledWith([20], 'listed', undefined);
     expect(container.textContent).toContain(t('sequel.added'));
     expect(container.querySelector('[data-focus="relation-add-20"]')).toBeNull();
   });

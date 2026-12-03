@@ -555,6 +555,12 @@ describe('addToList', () => {
     expect(anilist.entries.get(MEDIA_ID)).toEqual({ status: 'COMPLETED', progress: 12 });
   });
 
+  it('entrée existante : le résultat « déjà dans la liste » porte son statut réel (AN2)', async () => {
+    anilist.entries.set(MEDIA_ID, { status: 'CURRENT', progress: 0 });
+    const outcome = await addToList({ mediaId: MEDIA_ID, malId: null, status: 'PLANNING' });
+    expect(resultsOf(outcome)[0]).toEqual({ service: 'anilist', outcome: { status: 'skipped', reason: expect.any(String) as unknown, code: 'already-in-list', listStatus: 'CURRENT' } });
+  });
+
   it('idMal du catalogue absent : celui du popup en secours', async () => {
     fakes.idMal = null;
     await addToList({ mediaId: MEDIA_ID, malId: MAL_ID, status: 'CURRENT' });

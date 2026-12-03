@@ -225,15 +225,15 @@ describe('SequelsSection', () => {
     expect($('[data-focus="sequel-add-1"]')?.getAttribute('aria-label')).toBe('Retry · Add Suite 1 to Plan to watch');
   });
 
-  it('déjà dans la liste : l’alerte est terminée comme après un ajout', async () => {
+  it('déjà dans la liste : l’alerte est terminée comme après un ajout, avec le statut réel de la liste (AN2)', async () => {
     await mount([record(1)]);
     worker.send.mockImplementation(async (type) => {
-      if (type === 'ADD_TO_LIST') return { status: 'synced', mediaTitle: 'Suite', results: [{ service: 'anilist', outcome: { status: 'skipped', reason: 'Déjà', code: 'already-in-list' } }] } satisfies SyncOutcome;
+      if (type === 'ADD_TO_LIST') return { status: 'synced', mediaTitle: 'Suite', results: [{ service: 'anilist', outcome: { status: 'skipped', reason: 'Déjà', code: 'already-in-list', listStatus: 'CURRENT' } }] } satisfies SyncOutcome;
       store.set([]);
       return true;
     });
     await click('[data-focus="sequel-add-1"]');
-    expect(worker.send).toHaveBeenCalledWith('UPDATE_SEQUELS', { ids: [1], state: 'listed' });
+    expect(worker.send).toHaveBeenCalledWith('UPDATE_SEQUELS', { ids: [1], state: 'listed', listStatus: 'CURRENT' });
     expect($('[data-sequel="1"]')?.textContent).toContain('Already in your list');
   });
 });

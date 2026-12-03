@@ -169,6 +169,35 @@ describe('mergeSequelPass', () => {
     expect(next.records).toEqual(records);
   });
 
+  it('une suite masquée sortie par le plafond ne revient jamais, même une fois le store sous 200 (AN1)', () => {
+    const records: SequelRecord[] = [];
+    for (let id = 1; id <= MAX_SEQUEL_RECORDS; id++) records.push(record(id, id === 1 ? 'dismissed' : 'seen', 1000 + id));
+    const full = store({ records, known: records.map((r) => r.snapshot.id), seeded: ['anilist'], lastCheck: 1 });
+    // Une nouvelle suite : le store dépasse 200, la masquée part
+    const capped = mergeSequelPass(full, [...records.map((r) => candidate(r.snapshot.id)), candidate(500)], ['anilist'], 5000).store;
+    expect(capped.records.map((r) => r.snapshot.id)).not.toContain(1);
+    // La moitié des suites ne sont plus candidates : le store repasse sous 200, la masquée est toujours candidate
+    const below = mergeSequelPass(capped, [candidate(1), ...records.slice(100).map((r) => candidate(r.snapshot.id))], ['anilist'], 6000);
+    expect(below.store.records.find((r) => r.snapshot.id === 1)).toBeUndefined();
+    expect(visibleSequels(below.store).map((r) => r.snapshot.id)).not.toContain(1);
+    expect(below.toNotify).toEqual([]);
+  });
+
+  it('une suite masquée qui n’est plus candidate (source en pause) reste masquée quand elle le redevient', () => {
+    const start = store({ records: [record(2, 'dismissed', 500)], known: [2], seeded: ['anilist'], lastCheck: 1 });
+    const paused = mergeSequelPass(start, [], ['anilist'], 2000).store;
+    const resumed = mergeSequelPass(paused, [candidate(2)], ['anilist'], 3000).store;
+    expect(visibleSequels(resumed)).toEqual([]);
+  });
+
+  it('store d’une version précédente sans `ended` : valide, known gardé', () => {
+    const old = { records: [record(2, 'seen', 500)], known: [2, 3], seeded: ['anilist'], lastCheck: 1 };
+    expect(isSequelStore(old)).toBe(true);
+    const { store: next } = mergeSequelPass(old as SequelStore, [candidate(2), candidate(3)], ['anilist'], 2000);
+    expect(next.known).toEqual([2, 3]);
+    expect(next.records.map((r) => [r.snapshot.id, r.state])).toEqual([[2, 'seen'], [3, 'seen']]);
+  });
+
   it('enregistre les séries de la liste données par la passe, à la place des précédentes, par date', () => {
     const old = listed(7);
     const start = store({ records: [], known: [], seeded: ['anilist'], lastCheck: 1, listed: [old] });

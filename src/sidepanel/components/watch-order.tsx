@@ -23,7 +23,7 @@ import { Segmented } from '../../ui/components/segmented';
 import { ServiceLogo } from '../../ui/components/service-logo';
 import type { IconName } from '../../ui/icons';
 import { alertAttrs } from '../../ui/live-region';
-import { noMalEntry } from '../../shared/sequels';
+import { addedListStatus, noMalEntry } from '../../shared/sequels';
 import { addToPlanning, sequelAddResult, sequelEndedKey, updateSequels } from '../../ui/sequel-actions';
 import type { OrderState } from './now-playing-controller';
 import { newTabLabel } from './now-playing-hero';
@@ -126,7 +126,7 @@ function SequelActions({ node, links, unlisted }: { node: FranchiseNode; links: 
     setBusy(true);
     const done = await addToPlanning({ mediaId: node.id, malId: node.idMal });
     // Un service a écrit (ou déjà dans une liste) : l'alerte de cette suite n'a plus d'objet, elle passe dans les séries de la liste ; échec : le passage quotidien nettoiera
-    if (sequelAddResult(done, '').kind === 'ended') await updateSequels([node.id], 'listed');
+    if (sequelAddResult(done, '').kind === 'ended') await updateSequels([node.id], 'listed', addedListStatus(done));
     setOutcome(done);
     setBusy(false);
   };

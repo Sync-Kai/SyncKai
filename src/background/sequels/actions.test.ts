@@ -138,6 +138,21 @@ describe('boutons', () => {
     expect(fakes.update).toHaveBeenCalledWith('synckai-sequel:10', { message: 'Déjà dans ta liste' });
   });
 
+  it('bouton 0 : déjà dans la liste En cours (pas encore sortie) → fiche de la liste En cours, pas À regarder (AN2)', async () => {
+    fakes.addToList.mockResolvedValue({ status: 'synced', mediaTitle: 'Suite 10', results: [{ service: 'anilist', outcome: { status: 'skipped', reason: 'Déjà dans ta liste', code: 'already-in-list', listStatus: 'CURRENT' } }] });
+    await handleSequelButton('synckai-sequel:10', 0);
+    expect(states()[10]).toBeUndefined();
+    expect(listed()).toEqual([[10, 'CURRENT']]);
+  });
+
+  it('bouton 0 : déjà dans la liste Terminée → alerte terminée, rien dans listed (AN2)', async () => {
+    fakes.addToList.mockResolvedValue({ status: 'synced', mediaTitle: 'Suite 10', results: [{ service: 'anilist', outcome: { status: 'skipped', reason: 'Déjà dans ta liste', code: 'already-in-list', listStatus: 'COMPLETED' } }] });
+    await handleSequelButton('synckai-sequel:10', 0);
+    expect(states()[10]).toBeUndefined();
+    expect(listed()).toEqual([]);
+    expect(fake.local.peek(STORAGE_KEYS.sequelsState)).toMatchObject({ known: [10, 11, 12] });
+  });
+
   it('bouton 0 : succès partiel (un service en échec) → retirée, ajoutée', async () => {
     fakes.addToList.mockResolvedValue(synced('updated', 'error'));
     await handleSequelButton('synckai-sequel:10', 0);
@@ -182,6 +197,11 @@ describe('updateSequels', () => {
     expect(await updateSequels([11], 'listed')).toBe(true);
     expect(states()).toEqual({ 10: 'new', 12: 'dismissed' });
     expect(listed()).toEqual([[11, 'PLANNING']]);
+  });
+
+  it('listed avec le statut réel de la liste (« Déjà dans ta liste » depuis une page) : En cours gardé (AN2)', async () => {
+    expect(await updateSequels([11], 'listed', undefined, 'CURRENT')).toBe(true);
+    expect(listed()).toEqual([[11, 'CURRENT']]);
   });
 
   it('restore avec ids : dismissed → seen, les autres états inchangés', async () => {

@@ -224,7 +224,7 @@ const handlers: MessageHandlers = {
   },
   CHECK_SEQUELS: () => checkSequels(Date.now(), true),
   CHECK_SHOWN_SEQUELS: () => checkShownSequels(),
-  UPDATE_SEQUELS: ({ ids, state }) => updateSequels(ids, state),
+  UPDATE_SEQUELS: ({ ids, state, listStatus }) => updateSequels(ids, state, undefined, listStatus),
 };
 
 // Générique pour conserver la corrélation type ↔ payload ↔ handler

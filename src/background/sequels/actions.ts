@@ -4,9 +4,9 @@ import { openPopupOn } from '../../browser/popup-screen';
 import { createLogger } from '../../browser/logger';
 import { getOpenSessions, sessionsStillOpen } from '../../browser/storage/sessions';
 import { withStorageLock } from '../../browser/storage/lock';
-import { listSequels, setSequelStates, visibleSequels, type SequelSnapshot, type SequelStore } from '../../shared/sequels';
+import { addedListStatus, endSequelAlerts, setSequelStates, visibleSequels, type SequelSnapshot, type SequelStore } from '../../shared/sequels';
 import type { SessionEpochs } from '../../shared/session-epochs';
-import type { SyncOutcome } from '../../shared/sync.types';
+import type { ListStatus, SyncOutcome } from '../../shared/sync.types';
 import { addToList } from '../controls';
 import { SEQUEL_NOTIFICATION_PREFIX, readSequelStore } from './check';
 
@@ -18,9 +18,12 @@ const GROUP_PREFIX = `${SEQUEL_NOTIFICATION_PREFIX}group:`;
 
 export type SequelUpdate = 'seen' | 'dismissed' | 'removed' | 'restore' | 'listed';
 
-/** `restore` : masquée → vue ; sans id, toutes les suites masquées. `listed` : ajoutée à À regarder, passe dans les séries de la liste */
-function applyUpdate(store: SequelStore, ids: readonly number[], update: SequelUpdate): SequelStore {
-  if (update === 'listed') return listSequels(store, ids.map((id) => ({ id, listStatus: 'PLANNING' })));
+/**
+ * `restore` : masquée → vue ; sans id, toutes les suites masquées. `listed` : alerte terminée par « + À regarder », la suite
+ * passe dans les séries de la liste avec `listStatus` (statut réel quand elle y était déjà, À regarder sinon)
+ */
+function applyUpdate(store: SequelStore, ids: readonly number[], update: SequelUpdate, listStatus?: ListStatus): SequelStore {
+  if (update === 'listed') return endSequelAlerts(store, ids, listStatus);
   if (update !== 'restore') return setSequelStates(store, ids, update);
   const dismissed = store.records.filter((record) => record.state === 'dismissed' && (ids.length === 0 || ids.includes(record.snapshot.id)));
   return setSequelStates(store, dismissed.map((record) => record.snapshot.id), 'seen');
@@ -40,9 +43,9 @@ export async function writeSequels(change: (store: SequelStore) => SequelStore, 
   });
 }
 
-/** Change l'état de suites du store (voir writeSequels). False sans session ouverte. */
-export function updateSequels(ids: readonly number[], update: SequelUpdate, before?: SessionEpochs): Promise<boolean> {
-  return writeSequels((store) => applyUpdate(store, ids, update), before);
+/** Change l'état de suites du store (voir writeSequels). False sans session ouverte. `listStatus` : avec `listed` seulement */
+export function updateSequels(ids: readonly number[], update: SequelUpdate, before?: SessionEpochs, listStatus?: ListStatus): Promise<boolean> {
+  return writeSequels((store) => applyUpdate(store, ids, update, listStatus), before);
 }
 
 /** Id AniList d'une notification de suite seule, null s'il est illisible */
@@ -97,8 +100,9 @@ async function addToPlanning(notificationId: string, id: number): Promise<void> 
     return;
   }
   // `added` : l'alerte est terminée (ajoutée, ou déjà dans la liste) ; la suite rejoint les séries de la liste (« Annoncées »)
-  const { added, message } = addOutcome(await addToList({ mediaId: id, malId: found.snapshot.idMal, status: 'PLANNING' }));
-  if (added) await updateSequels([id], 'listed');
+  const outcome = await addToList({ mediaId: id, malId: found.snapshot.idMal, status: 'PLANNING' });
+  const { added, message } = addOutcome(outcome);
+  if (added) await updateSequels([id], 'listed', undefined, addedListStatus(outcome));
   await chrome.notifications.update(notificationId, { message });
 }
 

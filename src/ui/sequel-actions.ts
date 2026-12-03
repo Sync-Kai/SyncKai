@@ -1,5 +1,5 @@
 import type { SequelRecord } from '../shared/sequels';
-import type { SyncOutcome } from '../shared/sync.types';
+import type { ListStatus, SyncOutcome } from '../shared/sync.types';
 import { callWorker, outcomeFailure } from './worker-call';
 
 // Actions sur les suites annoncées, partagées par le popup (Activité) et le panneau (Agenda) : messages au service worker
@@ -43,9 +43,9 @@ export function checkShownSequels(): Promise<null> {
   return callWorker('CHECK_SHOWN_SEQUELS', null, () => null);
 }
 
-/** Change l'état des suites ; service worker injoignable : false */
-export function updateSequels(ids: number[], state: 'seen' | 'dismissed' | 'removed' | 'restore' | 'listed'): Promise<boolean> {
-  return callWorker('UPDATE_SEQUELS', { ids, state }, () => false);
+/** Change l'état des suites ; `listStatus` : avec `listed`, statut de l'entrée déjà dans la liste. Service worker injoignable : false */
+export function updateSequels(ids: number[], state: 'seen' | 'dismissed' | 'removed' | 'restore' | 'listed', listStatus?: ListStatus): Promise<boolean> {
+  return callWorker('UPDATE_SEQUELS', listStatus === undefined ? { ids, state } : { ids, state, listStatus }, () => false);
 }
 
 /** « + À regarder » réussi depuis une recommandation du panneau : le lot de Découvrir la retire. Ne lève jamais ; false si non enregistré */

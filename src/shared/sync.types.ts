@@ -100,8 +100,8 @@ export function isImportableMapping(key: string, value: unknown): value is Media
 export type ServiceOutcome =
   | { status: 'updated'; progress: number; completed: boolean }
   | { status: 'up-to-date'; progress: number }
-  /** `code` : raison connue du popup (série absente de la liste de ce service) */
-  | { status: 'skipped'; reason: string; code?: 'not-in-list' | 'already-in-list' }
+  /** `code` : raison connue du popup (série absente de la liste de ce service) ; `listStatus` : statut de l'entrée déjà dans la liste */
+  | { status: 'skipped'; reason: string; code?: 'not-in-list' | 'already-in-list'; listStatus?: ListStatus }
   /** `httpStatus` : statut HTTP de l'erreur d'API (5xx passager, 4xx définitif : voir queue-policy) */
   | { status: 'error'; message: string; code?: SyncErrorCode; httpStatus?: number };
 

@@ -1,5 +1,6 @@
 import { isRecord } from './guards';
 import { toSafeUrl } from './url';
+import type { ListStatus, SyncOutcome } from './sync.types';
 import type { TrackerId } from './tracker.types';
 
 /** Suites d'animes pas encore dans les listes : règles pures (candidates, état, plafonds). */
@@ -51,6 +52,11 @@ export interface SequelStore {
   lastCheck: number | null;
   /** Absent avant 2.5.0, jamais vérifié par isSequelStore : toujours lu par `listedEntries` */
   listed?: ListedEntry[];
+  /**
+   * Ids des suites masquées sorties du store (plafond de 200, ou plus candidates) : jamais recréées. Absent avant 2.6.0,
+   * jamais vérifié par isSequelStore (un `ended` abîmé ne vide jamais `known`) : toujours lu par `endedIds`
+   */
+  ended?: number[];
 }
 
 export interface RelationEdge {
@@ -202,6 +208,12 @@ export function listedEntries(store: SequelStore): ListedEntry[] {
   return Array.isArray(listed) ? listed.filter(isListedEntry) : [];
 }
 
+/** Ids des suites masquées sorties du store ; absents ou illisibles → ignorés */
+function endedIds(store: SequelStore): number[] {
+  const ended: unknown = store.ended;
+  return Array.isArray(ended) ? ended.filter(isFiniteNumber) : [];
+}
+
 /** Statut de liste montré dans « Annoncées » : À regarder (à venir ou en diffusion), En cours seulement pas encore sortie */
 export function listedQualifies(listStatus: string, status: SequelStatus): listStatus is ListedStatus {
   return listStatus === 'PLANNING' || (listStatus === 'CURRENT' && status === 'NOT_YET_RELEASED');
@@ -285,7 +297,7 @@ function capRecords(records: SequelRecord[]): SequelRecord[] {
 
 /**
  * Fusionne une passe de vérification. Un id déjà connu sans enregistrement (ajouté puis retiré de la liste) revient vu, le
- * plus ancien, jamais renotifié ; un service pas encore amorcé enregistre sans notifier (première passe), les suivantes
+ * plus ancien, jamais renotifié, sauf une suite masquée sortie du store (`ended`), qui ne revient jamais ; un service pas encore amorcé enregistre sans notifier (première passe), les suivantes
  * notifient les nouvelles suites de services déjà amorcés. `listed` remplace les séries de la liste du store.
  */
 export function mergeSequelPass(
@@ -297,6 +309,8 @@ export function mergeSequelPass(
 ): { store: SequelStore; toNotify: SequelSnapshot[] } {
   const byId = new Map(candidates.map((candidate) => [candidate.snapshot.id, candidate]));
   const known = new Set(store.known);
+  const ended = endedIds(store);
+  const endedSet = new Set(ended);
   const records: SequelRecord[] = [];
   for (const record of store.records) {
     const candidate = byId.get(record.snapshot.id);
@@ -306,7 +320,7 @@ export function mergeSequelPass(
   const knownList = [...store.known];
   const toNotify: SequelSnapshot[] = [];
   for (const { snapshot, services } of candidates) {
-    if (present.has(snapshot.id)) continue;
+    if (present.has(snapshot.id) || endedSet.has(snapshot.id)) continue;
     // firstSeenAt 0 : la première à partir au plafond, d'une passe à l'autre (un id écarté par le plafond y reste écarté)
     if (known.has(snapshot.id)) {
       records.push({ snapshot, state: 'seen', firstSeenAt: 0 });
@@ -320,8 +334,11 @@ export function mergeSequelPass(
   const capped = capRecords(records);
   const survivors = new Set(capped.map((record) => record.snapshot.id));
   const seeded = [...store.seeded, ...servicesThisPass.filter((service) => !store.seeded.includes(service))];
+  // Masquées qui quittent le store (plus candidates, ou plafond) : le masquage est gardé par leur id
+  const hidden = store.records.filter((record) => record.state === 'dismissed' && !survivors.has(record.snapshot.id)).map((record) => record.snapshot.id);
+  const endedNext = [...ended, ...hidden.filter((id) => !endedSet.has(id))].slice(-MAX_KNOWN_SEQUELS);
   return {
-    store: { records: capped, known: knownList.slice(-MAX_KNOWN_SEQUELS), seeded, lastCheck: now, listed: capListed(listed) },
+    store: { records: capped, known: knownList.slice(-MAX_KNOWN_SEQUELS), seeded, lastCheck: now, listed: capListed(listed), ended: endedNext },
     toNotify: toNotify.filter((snapshot) => survivors.has(snapshot.id)),
   };
 }
@@ -363,6 +380,29 @@ export function listSequels(store: SequelStore, moves: readonly { id: number; li
     records: store.records.filter((record) => !ids.has(record.snapshot.id)),
     listed: capListed([...moved, ...listedEntries(store).filter((entry) => !ids.has(entry.id))]),
   };
+}
+
+/**
+ * Statut de liste après un « + À regarder » terminé : undefined quand un service a écrit (À regarder), sinon celui de l'entrée
+ * déjà dans la liste (« Déjà dans ta liste »), le premier service d'abord ; undefined s'il est inconnu
+ */
+export function addedListStatus(outcome: SyncOutcome): ListStatus | undefined {
+  if (outcome.status !== 'synced') return undefined;
+  const outcomes = outcome.results.map((result) => result.outcome);
+  if (outcomes.some((o) => o.status === 'updated' || o.status === 'up-to-date')) return undefined;
+  for (const o of outcomes) if (o.status === 'skipped' && o.code === 'already-in-list' && o.listStatus !== undefined) return o.listStatus;
+  return undefined;
+}
+
+/**
+ * Suites terminées par « + À regarder » : `listStatus` (À regarder par défaut) qui qualifie la fiche → dans `listed`, sinon
+ * (déjà vue, en pause, abandonnée…) l'enregistrement est retiré (id gardé dans `known`), comme le fait la revérification
+ */
+export function endSequelAlerts(store: SequelStore, ids: readonly number[], listStatus: ListStatus = 'PLANNING'): SequelStore {
+  const targets = store.records.filter((record) => ids.includes(record.snapshot.id));
+  const moves = targets.flatMap(({ snapshot }) => (listedQualifies(listStatus, snapshot.status) ? [{ id: snapshot.id, listStatus }] : []));
+  const removed = targets.filter(({ snapshot }) => !moves.some((move) => move.id === snapshot.id)).map(({ snapshot }) => snapshot.id);
+  return listSequels(setSequelStates(store, removed, 'removed'), moves);
 }
 
 /** Retire des séries de la liste (plus dans aucune liste, ou autre statut) */
