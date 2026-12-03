@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MalViewer } from '../../shared/mal.types';
+import type { ProfileStats } from '../../shared/profile-stats';
+
+/** Profil MAL lu sans aucun compteur : seulement des statuts, aucune note moyenne */
+const EMPTY_MAL_PROFILE: ProfileStats = { scoreFormat: 'POINT_10', meanScore100: null, statuses: [], formats: [], genres: [], scores: [], studios: [], decades: [], rewatched: null };
 
 // Token MAL et fermeture de session simulés : malRequest est testé seul (le renouvellement l'est dans mal/auth.test.ts)
 const auth = vi.hoisted(() => ({
@@ -343,13 +347,13 @@ describe('getMalViewer (profil du popup, ne lève jamais)', () => {
       json({ id: 7, name: 'Kai', anime_statistics: { num_items: 1000, num_items_plan_to_watch: 997, num_episodes: 8, num_days: 0.09, num_items_watching: 2 } }),
     );
     vi.stubGlobal('fetch', fetchMock);
-    await expect(getMalViewer()).resolves.toEqual({ ok: true, data: { id: 7, name: 'Kai', pictureUrl: null, stats: { animeCount: 3, episodes: 8, days: 0.09 }, profile: expect.anything() } });
+    await expect(getMalViewer()).resolves.toEqual({ ok: true, data: { id: 7, name: 'Kai', pictureUrl: null, stats: { animeCount: 3, episodes: 8, days: 0.09 }, profile: { ...EMPTY_MAL_PROFILE, statuses: [{ status: 'CURRENT', count: 2 }, { status: 'PLANNING', count: 997 }] } } });
     const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
     expect(url.pathname).toBe('/v2/users/@me');
     expect(url.searchParams.get('fields')).toBe('picture,anime_statistics');
 
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => json({ id: 7, name: 'Kai', anime_statistics: { num_items: '3' } })));
-    await expect(getMalViewer()).resolves.toEqual({ ok: true, data: { id: 7, name: 'Kai', pictureUrl: null, stats: null, profile: expect.objectContaining({ statuses: [] }) } });
+    await expect(getMalViewer()).resolves.toEqual({ ok: true, data: { id: 7, name: 'Kai', pictureUrl: null, stats: null, profile: EMPTY_MAL_PROFILE } });
   });
 
   it('getMalViewer : profile tiré des mêmes anime_statistics, même requête', async () => {

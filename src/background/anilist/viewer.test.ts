@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AniListViewer } from '../../shared/anilist.types';
 import { isAniListViewer } from '../../shared/anilist.types';
 import type { ProfileStats } from '../../shared/profile-stats';
@@ -29,6 +29,9 @@ function answer(data: unknown): void {
 }
 
 describe('getViewer (profil et statistiques du menu du compte)', () => {
+  // Espion de console.warn rendu même si une assertion échoue
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => {
     deps.anilistQuery.mockReset();
     deps.getSessionEpoch.mockReset();
@@ -121,6 +124,5 @@ describe('getViewer (profil et statistiques du menu du compte)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     deps.dropOtherAccountActivity.mockRejectedValueOnce(new Error('stockage illisible'));
     await expect(getViewer()).resolves.toMatchObject({ ok: true, data: { id: 5 } });
-    vi.restoreAllMocks();
   });
 });

@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import point10 from './__fixtures__/profile-stats/anilist-point-10.json';
 import point10Decimal from './__fixtures__/profile-stats/anilist-point-10-decimal.json';
 import point100 from './__fixtures__/profile-stats/anilist-point-100.json';
 import point3 from './__fixtures__/profile-stats/anilist-point-3.json';
 import point5 from './__fixtures__/profile-stats/anilist-point-5.json';
 import { aniListProfileStats, isProfileStats, malProfileStats, meanInFormat, type ProfileStats } from './profile-stats';
+import type { ListStatus } from './sync.types';
 
 /** Entrées de la requête Viewer, telles que les lit getViewer */
 const fromFixture = (fixture: { mediaListOptions: { scoreFormat: string }; statistics: { anime: unknown } }): ProfileStats | null =>
@@ -147,8 +148,28 @@ describe('meanInFormat', () => {
   });
 });
 
+describe('ListStatus', () => {
+  it('le statut redéclaré dans profile-stats.ts reste celui de sync.types.ts (vérifié par tsc)', () => {
+    expectTypeOf<ProfileStats['statuses'][number]['status']>().toEqualTypeOf<ListStatus>();
+  });
+});
+
 describe('isProfileStats', () => {
   const valid = malProfileStats({ num_items_completed: 2, mean_score: 8 });
+
+  it.each([
+    ['POINT_10', point10],
+    ['POINT_10_DECIMAL', point10Decimal],
+    ['POINT_100', point100],
+    ['POINT_5', point5],
+    ['POINT_3', point3],
+  ])('aller-retour (JSON) de la fixture %s : toujours valide, inchangée', (_format, fixture) => {
+    const stats = fromFixture(fixture);
+    expect(isProfileStats(stats)).toBe(true);
+    const copy: unknown = JSON.parse(JSON.stringify(stats));
+    expect(isProfileStats(copy)).toBe(true);
+    expect(copy).toEqual(stats);
+  });
 
   it('isProfileStats refuse les compteurs négatifs ou non entiers', () => {
     expect(isProfileStats(valid)).toBe(true);
