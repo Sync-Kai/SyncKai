@@ -10,6 +10,10 @@ import {
   bumpkinEpisodeCompact,
   bumpkinEpisodeGti,
   hydrationDocument,
+  INFINITY_CASTLE_COMPACT,
+  INFINITY_CASTLE_GTI,
+  INFINITY_CASTLE_TITLE,
+  infinityCastleDetail,
   spaDetailResponse,
 } from '../../shared/__fixtures__/prime-detail';
 import {
@@ -99,6 +103,29 @@ describe('reducePrimeDetail', () => {
     const movie = reducePrimeDetail(hydrationDocument(bumpkinDetailBody({ releaseYear: 2010, titleType: 'movie', episodes: 0 })));
     if (!movie) throw new Error('fixture invalide');
     expect(primeSignals(movie)).toEqual({ seasonYear: 2010, format: 'movie' });
+  });
+
+  it('film relevé le 2026-12-03 (La Forteresse infinie I, navigation SPA) : la page est le film, sans saison ni épisode', () => {
+    const movie = reducePrimeDetail(infinityCastleDetail());
+    expect(movie).toEqual({
+      seasonGti: INFINITY_CASTLE_GTI,
+      compactGTI: INFINITY_CASTLE_COMPACT,
+      seriesTitle: INFINITY_CASTLE_TITLE,
+      titleType: 'movie',
+      seasonNumber: null,
+      // Jamais 1 : il deviendrait un signal « nombre d'épisodes » commun à tous les films (page-media › pageSignals)
+      episodeCount: null,
+      releaseYear: 2025,
+      seasons: [],
+      episodes: [],
+      genres: ['av_genre_anime', 'av_genre_action', 'av_genre_fantasy'],
+      japaneseAudio: false,
+    });
+    if (!movie) throw new Error('fixture invalide');
+    expect(isPrimeTitle(movie)).toBe(true);
+    expect(primeSignals(movie)).toEqual({ seasonYear: 2025, format: 'movie' });
+    expect(primeAnimeVerdict(movie.genres, movie.japaneseAudio)).toBe('anime');
+    expect(primeTitleHas(movie, INFINITY_CASTLE_GTI) && primeTitleHas(movie, INFINITY_CASTLE_COMPACT)).toBe(true);
   });
 
   it('forme inconnue : null, sans exception', () => {

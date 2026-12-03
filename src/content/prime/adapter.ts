@@ -77,7 +77,7 @@ export function episodeAliases(entry: ReceivedCatalog, widgets: readonly PrimeWi
 }
 
 /**
- * Page de détail (saison ou film) de l'épisode : celle qui le liste (un de ses identifiants), sinon celle désignée par
+ * Page de détail (saison ou film) de l'épisode : celle qui le liste ou le décrit (un de ses identifiants), sinon celle désignée par
  * les widgets dont `bestSelf` est cet épisode, sinon la page affichée si c'est la même série ou la même saison (lecture
  * automatique vers la saison suivante sans changement d'URL). Complétée par les widgets de la même saison.
  */
@@ -89,7 +89,8 @@ export function titleForEpisode(
   pageTitle: PrimeTitle | null,
 ): PrimeTitle | null {
   const newest = [...titles].reverse();
-  const listing = newest.find((title) => aliases.some((id) => title.episodes.some((episode) => episode.gti === id || episode.compactGTI === id)));
+  // Film : la page EST le film (`pageTitleId`), sans épisode listé (relevé du 2026-12-03)
+  const listing = newest.find((title) => aliases.some((id) => primeTitleHas(title, id)));
   const seasonGti = widgets.findLast((received) => received.widgets.bestSelf !== null && aliases.includes(received.widgets.bestSelf.gti))?.widgets.seasonGti;
   const bySeason = seasonGti ? newest.find((title) => title.seasonGti === seasonGti) : undefined;
   // Numéro de saison seul : seulement sans titre de série dans le lecteur (une autre série lancée depuis le lecteur, URL
