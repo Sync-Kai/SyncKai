@@ -185,9 +185,9 @@ function setListStatus(payload: unknown): SyncOutcome {
  * une série par tour du rythme, écrite dans le stockage comme la vraie boucle (le popup ne lit que la tâche)
  */
 let dormantJob: DormantJob | null = null;
-async function runDormantJob(kind: DormantJobKind, items: readonly DormantJobItem[], service: TrackerId, written: DormantWrite[] = []): Promise<DormantJobResult> {
+async function runDormantJob(kind: DormantJobKind, items: readonly DormantJobItem[], service: TrackerId, options?: { written?: DormantWrite[]; onlyFrom?: DormantJobKind }): Promise<DormantJobResult> {
   if (items.length === 0 || dormantJob?.status === 'running') return { ok: false, code: 'BUSY', message: 'Lot en cours (e2e)' };
-  const { job, items: list } = startDormantJob(kind, items, service, await getOpenSessions(), Date.now(), written);
+  const { job, items: list } = startDormantJob(kind, items, service, await getOpenSessions(), Date.now(), options);
   dormantJob = job;
   await chrome.storage.local.set({ [DORMANT_JOB_KEY]: job, [DORMANT_JOB_ITEMS_KEY]: list });
   void (async () => {
@@ -195,13 +195,14 @@ async function runDormantJob(kind: DormantJobKind, items: readonly DormantJobIte
     for (const [index, item] of list.entries()) {
       if (index > 0) await new Promise((resolve) => setTimeout(resolve, dormantPaceMs));
       const { entry } = item;
-      const outcome = setListStatus({ mediaId: entry.mediaId, malId: entry.malId, status: kind, onlyFrom: kind === 'PAUSED' ? 'CURRENT' : 'PAUSED', ...(item.services ? { services: item.services } : {}) });
+      const outcome = setListStatus({ mediaId: entry.mediaId, malId: entry.malId, status: kind, onlyFrom: job.onlyFrom, ...(item.services ? { services: item.services } : {}) });
       const services = outcome.status === 'synced' ? outcome.results.filter((r) => r.outcome.status === 'updated').map((r) => r.service) : [];
       const message = outcome.status === 'error' ? `${entry.title} · ${outcome.message}` : undefined;
       current = {
         ...reduceJob(current, { type: 'item', outcome: services.length > 0 ? 'updated' : 'failed', message, at: Date.now() }),
         written: services.length > 0 ? mergeWrites(current.written, [{ entry, services }]) : current.written,
         toRetry: message ? [...current.toRetry, { entry }] : current.toRetry,
+        left: kind !== 'CURRENT' && services.includes(service) ? [...current.left, `${entry.mediaId ?? '-'}:${entry.malId ?? '-'}`] : current.left,
       };
       dormantJob = current;
       await chrome.storage.local.set({ [DORMANT_JOB_KEY]: current });
@@ -210,8 +211,8 @@ async function runDormantJob(kind: DormantJobKind, items: readonly DormantJobIte
   return { ok: true, data: job };
 }
 
-/** Bilan terminé du dernier lot (UNDO_DORMANT_JOB, RETRY_DORMANT_JOB) */
-const finishedDormantJob = (): DormantJob | null => (dormantJob?.status === 'done' ? dormantJob : null);
+/** Bilan terminé du lot visé, s'il est toujours le dernier (UNDO_DORMANT_JOB, RETRY_DORMANT_JOB) */
+const finishedDormantJob = (payload: unknown): DormantJob | null => (dormantJob?.status === 'done' && isRecord(payload) && payload.startedAt === dormantJob.startedAt ? dormantJob : null);
 
 /** Série d'un payload { media: { mediaId } } (retrait, commentaire) */
 const mediaOf = (payload: unknown): WatchingEntry | undefined => findEntry(isRecord(payload) ? numberField(payload.media, 'mediaId') : null);
@@ -552,16 +553,16 @@ installChromeMock({
       param('adjust') === 'slow' ? new Promise<SyncOutcome>((resolve) => setTimeout(() => resolve(adjustProgress(payload)), E2E_ADJUST_SLOW_MS)) : adjustProgress(payload),
     SET_LIST_STATUS: setListStatus,
     START_DORMANT_JOB: (payload) =>
-      isRecord(payload) && isTrackerId(payload.service) && Array.isArray(payload.entries)
-        ? runDormantJob('PAUSED', (payload.entries as WatchingEntry[]).map((entry) => ({ entry })), payload.service)
+      isRecord(payload) && isTrackerId(payload.service) && (payload.status === 'PAUSED' || payload.status === 'DROPPED') && Array.isArray(payload.entries)
+        ? runDormantJob(payload.status, (payload.entries as WatchingEntry[]).map((entry) => ({ entry })), payload.service)
         : { ok: false, code: 'API_ERROR', message: 'Payload invalide (e2e)' },
-    UNDO_DORMANT_JOB: () => {
-      const done = finishedDormantJob();
-      return done?.kind === 'PAUSED' ? runDormantJob('CURRENT', done.written, done.service) : { ok: false, code: 'NOT_FOUND', message: 'Rien à annuler (e2e)' };
+    UNDO_DORMANT_JOB: (payload) => {
+      const done = finishedDormantJob(payload);
+      return done && done.kind !== 'CURRENT' ? runDormantJob('CURRENT', done.written, done.service, { onlyFrom: done.kind }) : { ok: false, code: 'NOT_FOUND', message: 'Rien à annuler (e2e)' };
     },
-    RETRY_DORMANT_JOB: () => {
-      const done = finishedDormantJob();
-      return done ? runDormantJob(done.kind, done.toRetry, done.service, done.written) : { ok: false, code: 'NOT_FOUND', message: 'Rien à reprendre (e2e)' };
+    RETRY_DORMANT_JOB: (payload) => {
+      const done = finishedDormantJob(payload);
+      return done ? runDormantJob(done.kind, done.toRetry, done.service, { written: done.written, onlyFrom: done.onlyFrom }) : { ok: false, code: 'NOT_FOUND', message: 'Rien à reprendre (e2e)' };
     },
     // Vrai code du service worker (SEC-06) : rapport construit et expurgé sur le stockage semé, jetons compris
     GET_DIAGNOSTICS_REPORT: () => diagnosticsReport(),

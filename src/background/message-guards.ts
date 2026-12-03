@@ -4,7 +4,7 @@
 import { isLocale, type Locale } from '../i18n/locale-codes';
 import { isAgendaPayload } from '../shared/agenda';
 import { isApplyDiffsPayload, isListStatus } from '../shared/compare';
-import { isStartDormantPayload } from '../shared/dormant-job';
+import { isDormantFollowUpPayload, isStartDormantPayload } from '../shared/dormant-job';
 import { isCrImportAnalyzePayload, isCrImportApplyPayload, isCrImportReviewsPayload } from '../shared/cr-import';
 import { isMediaRef, isScore10, type MediaRef, type Score10 } from '../shared/engagement.types';
 import { isEpisodeInfo } from '../shared/episode.types';
@@ -212,8 +212,8 @@ const PAYLOAD_GUARDS: { [K in MessageType]: (payload: unknown) => payload is Mes
   APPLY_DIFFS: isApplyDiffsPayload,
   CANCEL_COMPARE_JOB: isNull,
   START_DORMANT_JOB: isStartDormantPayload,
-  UNDO_DORMANT_JOB: isNull,
-  RETRY_DORMANT_JOB: isNull,
+  UNDO_DORMANT_JOB: isDormantFollowUpPayload,
+  RETRY_DORMANT_JOB: isDormantFollowUpPayload,
   GET_PANEL_MEDIA: isPanelMediaPayload,
   GET_FRANCHISE: isPanelMediaPayload,
   GET_LIST_STATES: isListStatesPayload,

@@ -46,7 +46,11 @@ vi.mock('../browser/storage/sessions', () => ({
 }));
 
 const fake = installFakeChrome();
-const { dormantPace, resumeDormantJob, retryDormantJob, startDormantBulk, undoDormantJob } = await import('./dormant-job');
+const { dormantPace, resumeDormantJob, retryDormantJob: retryJob, startDormantBulk, undoDormantJob: undoJob } = await import('./dormant-job');
+
+/** « Annuler » / « Réessayer » du bilan stocké (le popup envoie son `startedAt`) */
+const undoDormantJob = async (): Promise<Awaited<ReturnType<typeof undoJob>>> => undoJob({ startedAt: (await storedJob())?.startedAt ?? 0 });
+const retryDormantJob = async (): Promise<Awaited<ReturnType<typeof retryJob>>> => retryJob({ startedAt: (await storedJob())?.startedAt ?? 0 });
 
 const NOW = Date.UTC(2026, 10, 8, 12);
 
@@ -100,7 +104,7 @@ beforeEach(() => {
 
 describe('« Tout mettre en pause » : tâche du service worker', () => {
   it('une série par écriture, d’abord le service affiché (garde de progression), puis les autres services ; bilan et jeu d’annulation dans la tâche', async () => {
-    const started = await startDormantBulk({ service: 'anilist', entries: SERIES.slice(0, 2) });
+    const started = await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 2) });
     expect(started).toMatchObject({ ok: true, data: { kind: 'PAUSED', total: 2, service: 'anilist' } });
     const job = await finished();
     expect(sw.calls.map(({ payload, options }) => ({ mediaId: payload.mediaId, status: payload.status, onlyFrom: payload.onlyFrom, services: payload.services, maxProgress: options?.maxProgress }))).toEqual([
@@ -111,7 +115,7 @@ describe('« Tout mettre en pause » : tâche du service worker', () => {
     ]);
     // Écritures liées aux sessions du lancement
     expect(sw.calls.every(({ options }) => options?.epochs?.anilist === 0 && options.epochs.mal === 0)).toBe(true);
-    expect(job).toMatchObject({ status: 'done', done: 2, updated: 2, failed: 0 });
+    expect(job).toMatchObject({ status: 'done', done: 2, updated: 2, failed: 0, left: ['101:102', '102:103'] });
     expect(job.written.map((w) => [w.entry.title, w.services])).toEqual([
       ['A', ['anilist', 'mal']],
       ['B', ['anilist', 'mal']],
@@ -138,7 +142,7 @@ describe('« Tout mettre en pause » : tâche du service worker', () => {
     sw.after = (count) => {
       if (count === 4) sw.sessions = { anilist: 1, mal: 0 };
     };
-    await startDormantBulk({ service: 'anilist', entries: SERIES.slice(0, 4) });
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 4) });
     const job = await finished();
     expect([...new Set(writes().map((w) => w.mediaId))]).toEqual([101, 102]);
     expect(job).toMatchObject({ status: 'stopped', sessionChanged: true, cursor: 2 });
@@ -153,11 +157,13 @@ describe('« Tout mettre en pause » : tâche du service worker', () => {
       payload.mediaId === 102 && options?.maxProgress !== undefined
         ? { status: 'synced', mediaTitle: 'B', results: [{ service: 'anilist', outcome: { status: 'up-to-date', progress: 8 } }] }
         : { status: 'synced', mediaTitle: 'x', results: (payload.services ?? []).map((service) => ({ service, outcome: { status: 'updated', progress: 7, completed: false } })) };
-    await startDormantBulk({ service: 'anilist', entries: SERIES.slice(0, 3) });
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 3) });
     const job = await finished();
     expect(writes().filter((w) => w.mediaId === 102)).toEqual([{ mediaId: 102, status: 'PAUSED', services: ['anilist'] }]);
     expect(job).toMatchObject({ status: 'done', updated: 2, skipped: 1 });
     expect(job.written.map((w) => w.entry.title)).toEqual(['A', 'C']);
+    // Reprise ailleurs : toujours en cours sur la liste affichée
+    expect(job.left).toEqual(['101:102', '103:104']);
   });
 
   it('« Annuler » : nouvelle tâche qui remet en cours les seules séries (et services) que le lot a écrits', async () => {
@@ -168,7 +174,7 @@ describe('« Tout mettre en pause » : tâche du service worker', () => {
       if (payload.mediaId === 103 && services.includes('mal')) return { status: 'synced', mediaTitle: 'C', results: [{ service: 'mal', outcome: { status: 'skipped', reason: 'absente', code: 'not-in-list' } }] };
       return { status: 'synced', mediaTitle: 'x', results: services.map((service) => ({ service, outcome: { status: 'updated', progress: 7, completed: false } })) };
     };
-    await startDormantBulk({ service: 'anilist', entries: SERIES.slice(0, 3) });
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 3) });
     await finished();
     sw.calls.length = 0;
     sw.answer = null;
@@ -191,9 +197,9 @@ describe('« Tout mettre en pause » : tâche du service worker', () => {
       if (failing && payload.mediaId === 102 && services.includes('mal')) return { status: 'synced', mediaTitle: 'B', results: [{ service: 'mal', outcome: { status: 'error', message: 'MAL en panne', code: 'API_ERROR' } }] };
       return { status: 'synced', mediaTitle: 'x', results: services.map((service) => ({ service, outcome: { status: 'updated', progress: 7, completed: false } })) };
     };
-    await startDormantBulk({ service: 'anilist', entries: SERIES.slice(0, 2) });
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 2) });
     const first = await finished();
-    expect(first).toMatchObject({ toRetry: [{ entry: { title: 'B' }, services: ['mal'] }], messages: ['B · MAL en panne'] });
+    expect(first).toMatchObject({ toRetry: [{ entry: { title: 'B' }, services: ['mal'] }], messages: [expect.stringMatching(/^B · MyAnimeList\s:\sMAL en panne$/) as unknown] });
     failing = false;
     sw.calls.length = 0;
     await retryDormantJob();
@@ -205,13 +211,46 @@ describe('« Tout mettre en pause » : tâche du service worker', () => {
     ]);
   });
 
+  it('« Abandonner » (une série) : tâche d’une série sans attente, DROPPED depuis CURRENT ; son « Annuler » exige DROPPED', async () => {
+    dormantPace.ms = 60_000;
+    await startDormantBulk({ service: 'anilist', status: 'DROPPED', entries: [SERIES[0] ?? entry(1, 'x')] });
+    const job = await finished();
+    expect(sw.calls.map(({ payload }) => [payload.status, payload.onlyFrom, payload.services])).toEqual([
+      ['DROPPED', 'CURRENT', ['anilist']],
+      ['DROPPED', 'CURRENT', ['mal']],
+    ]);
+    expect(job).toMatchObject({ kind: 'DROPPED', status: 'done', left: ['101:102'] });
+    sw.calls.length = 0;
+    await undoDormantJob();
+    await finished();
+    expect(sw.calls.map(({ payload }) => [payload.status, payload.onlyFrom, payload.services])).toEqual([['CURRENT', 'DROPPED', ['anilist', 'mal']]]);
+  });
+
+  it('déjà en pause ailleurs (relue hors « en cours », progression inchangée) : sortie de la liste affichée, rien d’écrit', async () => {
+    sw.answer = ({ payload }) => ({ status: 'synced', mediaTitle: 'A', results: (payload.services ?? []).map((service) => ({ service, outcome: { status: 'up-to-date', progress: 7 } })) });
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 1) });
+    const job = await finished();
+    expect(job).toMatchObject({ written: [], left: ['101:102'], skipped: 1 });
+  });
+
+  it('« Annuler » / « Réessayer » d’un bilan remplacé par un lot plus récent : refusés', async () => {
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 1) });
+    const first = await finished();
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(1, 2) });
+    await finished();
+    sw.calls.length = 0;
+    expect(await undoJob({ startedAt: first.startedAt - 1 })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(await retryJob({ startedAt: first.startedAt - 1 })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(sw.calls).toHaveLength(0);
+  });
+
   it('rythme du lot (PERF-02) : une attente entre deux séries, la première aussitôt', async () => {
     dormantPace.ms = 80;
     const starts: number[] = [];
     sw.after = (count) => {
       if (count % 2 === 1) starts.push(Date.now());
     };
-    await startDormantBulk({ service: 'anilist', entries: SERIES.slice(0, 3) });
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 3) });
     await finished();
     expect(starts).toHaveLength(3);
     for (let i = 1; i < starts.length; i++) expect((starts[i] ?? 0) - (starts[i - 1] ?? 0)).toBeGreaterThanOrEqual(75);
@@ -219,7 +258,7 @@ describe('« Tout mettre en pause » : tâche du service worker', () => {
 
   it('un seul lot à la fois : BUSY pendant qu’un lot tourne', async () => {
     dormantPace.ms = 60_000;
-    await startDormantBulk({ service: 'anilist', entries: SERIES.slice(0, 2) });
-    expect(await startDormantBulk({ service: 'anilist', entries: SERIES.slice(2, 4) })).toMatchObject({ ok: false, code: 'BUSY' });
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 2) });
+    expect(await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(2, 4) })).toMatchObject({ ok: false, code: 'BUSY' });
   });
 });

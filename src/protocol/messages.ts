@@ -18,7 +18,7 @@ import type { RecoResult } from '../shared/recommendations';
 import type { TrackerId } from '../shared/tracker.types';
 import type { WatchingResult } from '../shared/watching.types';
 import type { ApplyDiffsPayload, ApplyResult, CancelJobResult, CompareResult } from '../shared/compare';
-import type { DormantJobResult, StartDormantPayload } from '../shared/dormant-job';
+import type { DormantFollowUpPayload, DormantJobResult, StartDormantPayload } from '../shared/dormant-job';
 import type { MediaRef, Score10 } from '../shared/engagement.types';
 import type { ListNotesResult } from '../shared/list-notes';
 import type {
@@ -142,12 +142,12 @@ export interface MessageMap {
   APPLY_DIFFS: { payload: ApplyDiffsPayload; response: ApplyResult };
   /** « Arrêter » l'alignement en cours (la série en cours se termine) */
   CANCEL_COMPARE_JOB: { payload: null; response: CancelJobResult };
-  /** « Tout mettre en pause » des séries en sommeil : tâche en arrière-plan, progression et bilan dans dormant:job */
+  /** Séries en sommeil : « Pause », « Abandonner », « Tout mettre en pause » (tâche en arrière-plan, progression et bilan dans dormant:job) */
   START_DORMANT_JOB: { payload: StartDormantPayload; response: DormantJobResult };
-  /** « Annuler » du bilan de ce lot : remet en cours les seules séries (et services) qu'il a écrites (tâche en arrière-plan) */
-  UNDO_DORMANT_JOB: { payload: null; response: DormantJobResult };
-  /** « Réessayer » du bilan : reprend les séries en échec du dernier lot (ou de son « Annuler ») */
-  RETRY_DORMANT_JOB: { payload: null; response: DormantJobResult };
+  /** « Annuler » du bilan `startedAt` : remet en cours les seules séries (et services) que ce lot a écrites (tâche en arrière-plan) */
+  UNDO_DORMANT_JOB: { payload: DormantFollowUpPayload; response: DormantJobResult };
+  /** « Réessayer » du bilan `startedAt` : reprend ses séries en échec */
+  RETRY_DORMANT_JOB: { payload: DormantFollowUpPayload; response: DormantJobResult };
   /** Panneau latéral › « En lecture » : fiche AniList complète (synopsis, genres, studio, relations), cache de session */
   GET_PANEL_MEDIA: { payload: { mediaId: number }; response: PanelMediaResult };
   GET_FRANCHISE: { payload: { mediaId: number }; response: FranchiseResult };

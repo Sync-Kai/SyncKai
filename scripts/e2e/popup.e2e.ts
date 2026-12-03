@@ -2247,9 +2247,9 @@ describe('popup › séries en sommeil (bout en bout)', () => {
       { key: KAIJU, title: 'Kaiju No. 8', line: 'Ép. 2 / 11 · vu il y a 5 semaines' },
     ]);
 
-    // Pause : sans confirmation, sur les seuls services où la série est encore en cours
+    // Pause : sans confirmation, une tâche d'une série dans le service worker (seuls les services où elle est encore en cours)
     await click(page, `dormant-pause-${FRIEREN}`);
-    expect((await waitForMessage(page, 'SET_LIST_STATUS')).payload).toMatchObject({ mediaId: 154587, status: 'PAUSED', onlyFrom: 'CURRENT' });
+    expect((await waitForMessage(page, 'START_DORMANT_JOB')).payload).toMatchObject({ service: 'anilist', status: 'PAUSED', entries: [{ mediaId: 154587 }] });
     await page.waitForSelector(sel('watching-undo'));
     expect(await text(page, '[data-watching-notice]')).toBe(`${fr('watching.dormant.paused', { title: 'Frieren' })}${fr('watching.dormant.undo')}`);
     expect(await text(page, '[data-watching-notice] span.min-w-0')).toBe('Frieren mise en pause');
@@ -2259,7 +2259,7 @@ describe('popup › séries en sommeil (bout en bout)', () => {
 
     // Annuler : CURRENT sur les services écrits, la série revient dans la liste principale (active pour un seuil)
     await click(page, 'watching-undo');
-    expect((await waitForMessage(page, 'SET_LIST_STATUS', 2)).payload).toMatchObject({ mediaId: 154587, status: 'CURRENT', onlyFrom: 'PAUSED', services: ['anilist', 'mal'] });
+    expect((await waitForMessage(page, 'UNDO_DORMANT_JOB')).payload).toMatchObject({ startedAt: expect.any(Number) as unknown });
     await page.waitForFunction((label: string) => document.querySelector('[data-watching-notice]')?.textContent?.includes(label) === true, {}, 'Frieren remise en cours');
     expect(await page.$(sel('watching-undo'))).toBeNull();
     await page.waitForFunction(() => [...document.querySelectorAll('main [data-series-row] [data-series-title]')].some((el) => el.getAttribute('title') === 'Frieren'));
@@ -2336,7 +2336,7 @@ describe('popup › séries en sommeil (bout en bout)', () => {
     expect(await focused(page)).toBe(`dormant-drop-${KAIJU}`);
     await click(page, `dormant-drop-${KAIJU}`);
     await click(page, `confirm-yes-${KAIJU}`);
-    expect((await waitForMessage(page, 'SET_LIST_STATUS')).payload).toMatchObject({ mediaId: 178754, status: 'DROPPED', onlyFrom: 'CURRENT' });
+    expect((await waitForMessage(page, 'START_DORMANT_JOB')).payload).toMatchObject({ status: 'DROPPED', entries: [{ mediaId: 178754 }] });
     await page.waitForFunction((label: string) => document.querySelector('[data-watching-notice]')?.textContent?.includes(label) === true, {}, 'Kaiju No. 8 abandonnée');
 
     // Le « Annuler » de l'abandon est encore affiché : « Garder » ne doit jamais y porter le focus (Entrée annulerait Kaiju)
@@ -2351,7 +2351,7 @@ describe('popup › séries en sommeil (bout en bout)', () => {
     const kept = await page.evaluate(async (key: string) => (await chrome.storage.local.get(key))[key] as Record<string, { marks: Record<string, unknown> }> | undefined, STORAGE_KEYS.watchingKeptDormant);
     expect(Object.keys(kept?.anilist?.marks ?? {})).toEqual(['176496']);
     // « Garder » n'écrit rien sur les services
-    expect(await sent(page, 'SET_LIST_STATUS')).toHaveLength(1);
+    expect(await sent(page, 'START_DORMANT_JOB')).toHaveLength(1);
   });
 
   it('« Seuil : 30 jours » opens Settings › Display', async () => {

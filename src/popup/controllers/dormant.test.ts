@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DormantAfterDays } from '../../shared/settings';
-import type { ServiceOutcome, SyncOutcome } from '../../shared/sync.types';
 import type { TrackerId } from '../../shared/tracker.types';
 import type { WatchingEntry, WatchingList } from '../../shared/watching.types';
 import { setLocale } from '../../i18n';
@@ -86,8 +85,6 @@ const DANDADAN = entry(171018, 'Dandadan', 2);
 const BOCCHI = entry(130003, 'Bocchi the Rock!', 60);
 const list = (entries: WatchingEntry[]): WatchingList => ({ service: 'anilist', entries, fetchedAt: NOW });
 
-const updated = { status: 'updated', progress: 7, completed: false } as const;
-const outcome = (title: string, results: { service: TrackerId; outcome: ServiceOutcome }[]): SyncOutcome => ({ status: 'synced', mediaTitle: title, results });
 
 /** Sessions des comptes enregistrés (TOKENS, génération 0) */
 const EPOCHS = { anilist: 0, mal: 0 };
@@ -99,6 +96,17 @@ async function storeJob(job: DormantJob, items?: readonly DormantJobItem[]): Pro
   await chrome.storage.local.set({ [DORMANT_JOB_KEY]: job, ...(items ? { [DORMANT_JOB_ITEMS_KEY]: items } : {}) });
   await settle();
 }
+const key = (e: WatchingEntry): string => `${e.mediaId}:${e.malId}`;
+let seq = 0;
+/** Faux service worker : accepte la dernière demande `type` (tâche lancée, écrite dans le stockage), chaque tâche à son heure */
+async function accept(type: string, kind: DormantJobKind, entries: WatchingEntry[], services?: TrackerId[]): Promise<DormantJob> {
+  const { job, items } = jobOf(kind, entries, services, NOW + ++seq);
+  lastCall(type).resolve({ ok: true, data: job });
+  await storeJob(job, items);
+  return job;
+}
+/** Fin de la tâche, telle que le service worker l'écrit */
+const finish = (job: DormantJob, end: Partial<DormantJob>): Promise<void> => storeJob({ ...job, status: 'done', cursor: job.itemCount, done: job.total, current: null, ...end });
 
 let watching: WatchingController;
 let ctl: DormantController;
@@ -213,35 +221,38 @@ describe('createDormantController : groupe', () => {
 });
 
 describe('createDormantController : pause, abandon, annuler', () => {
-  it('pause sends SET_LIST_STATUS { status: PAUSED, onlyFrom: CURRENT }, then the banner offers « Annuler »', async () => {
+  it('pause : START_DORMANT_JOB { PAUSED, une série } (aucune écriture du popup), bilan de la tâche avec « Annuler »', async () => {
     await showList([FRIEREN, VINLAND, DANDADAN]);
     void ctl.pauseDormant(FRIEREN);
-    expect(ctl.store.get().busy.has(`${FRIEREN.mediaId}:${FRIEREN.malId}`)).toBe(true);
-    expect(lastCall('SET_LIST_STATUS').payload).toEqual({ mediaId: FRIEREN.mediaId, malId: FRIEREN.malId, status: 'PAUSED', onlyFrom: 'CURRENT', coverUrl: null });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
     await settle();
+    expect(ctl.store.get().busy.has(key(FRIEREN))).toBe(true);
+    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', status: 'PAUSED', entries: [FRIEREN] });
+    expect(calls('SET_LIST_STATUS')).toHaveLength(0);
+    // Une seule série : ni « n / N » ni groupe entier occupé
+    expect(ctl.store.get()).toMatchObject({ bulk: false, progress: null });
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)] });
     expect(shownTitles()).toEqual(['Vinland Saga', 'Dandadan']);
     expect(dormantTitles()).toEqual(['Vinland Saga']);
+    expect(ctl.store.get().busy.size).toBe(0);
     const notice = watching.notice.get();
     expect(notice?.feedback).toMatchObject({ tone: 'success', text: 'Frieren mise en pause' });
     expect(notice?.undo).not.toBeNull();
     expect(notice?.retry).toBeNull();
   });
 
-  it('undo sends { status: CURRENT, onlyFrom: PAUSED, services: [written] } and brings the series back', async () => {
+  it('« Annuler » : UNDO_DORMANT_JOB du bilan affiché, la série revient dans la liste', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(
-      outcome('Frieren', [
-        { service: 'anilist', outcome: updated },
-        { service: 'mal', outcome: { status: 'skipped', reason: 'Absente de ta liste', code: 'not-in-list' } },
-      ]),
-    );
     await settle();
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)] });
     watching.notice.get()?.undo?.();
-    expect(lastCall('SET_LIST_STATUS').payload).toEqual({ mediaId: FRIEREN.mediaId, malId: FRIEREN.malId, status: 'CURRENT', onlyFrom: 'PAUSED', services: ['anilist'], coverUrl: null });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
     await settle();
+    expect(lastCall('UNDO_DORMANT_JOB').payload).toEqual({ startedAt: job.startedAt });
+    expect(calls('SET_LIST_STATUS')).toHaveLength(0);
+    const undo = await accept('UNDO_DORMANT_JOB', 'CURRENT', [FRIEREN], ['anilist']);
+    await finish(undo, { updated: 1, written: writtenOn([FRIEREN]) });
     // De retour dans la liste, active pour un seuil entier (sa fiche vient d'être modifiée)
     expect(shownTitles()).toContain('Frieren');
     expect(dormantTitles()).toEqual(['Vinland Saga']);
@@ -249,63 +260,48 @@ describe('createDormantController : pause, abandon, annuler', () => {
     expect(watching.notice.get()?.undo).toBeNull();
   });
 
-  it('R8 : « absente de ta liste » et « déjà à jour » comptent comme inchangés, jamais un avertissement', async () => {
-    await showList([FRIEREN, VINLAND]);
-    void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(
-      outcome('Frieren', [
-        { service: 'anilist', outcome: updated },
-        { service: 'mal', outcome: { status: 'up-to-date', progress: 7 } },
-      ]),
-    );
-    await settle();
-    expect(watching.notice.get()?.feedback.tone).toBe('success');
-
-    // Rien d'écrit nulle part (statut déjà changé ailleurs, absente) : information, sans « Annuler » ni « Réessayer »
+  it('R8 : déjà changée ailleurs ou absente, rien d’écrit : information sans « Annuler » ni « Réessayer », la série quitte la liste', async () => {
+    await showList([VINLAND]);
     void ctl.pauseDormant(VINLAND);
-    lastCall('SET_LIST_STATUS').resolve(
-      outcome('Vinland Saga', [
-        { service: 'anilist', outcome: { status: 'up-to-date', progress: 7 } },
-        { service: 'mal', outcome: { status: 'skipped', reason: 'Absente de ta liste', code: 'not-in-list' } },
-      ]),
-    );
     await settle();
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [VINLAND]);
+    await finish(job, { skipped: 1, left: [key(VINLAND)] });
     const notice = watching.notice.get();
     expect(notice?.feedback).toMatchObject({ tone: 'info', text: 'Rien n’a été modifié' });
     expect(notice?.undo).toBeNull();
     expect(notice?.retry).toBeNull();
-    // La série n'est plus « en cours » sur le service affiché : elle quitte la liste
     expect(shownTitles()).toEqual([]);
   });
 
-  it('échec partiel : avertissement, « Réessayer » sur le seul service en échec, « Annuler » sur celui écrit', async () => {
+  it('échec partiel : avertissement, « Réessayer » (RETRY_DORMANT_JOB) progresse sur son bouton, « Annuler » inactif pendant l’essai', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(
-      outcome('Frieren', [
-        { service: 'anilist', outcome: updated },
-        { service: 'mal', outcome: { status: 'error', message: 'HTTP 500' } },
-      ]),
-    );
     await settle();
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)], toRetry: [{ entry: FRIEREN, services: ['mal'] }], messages: ['Frieren · MyAnimeList : HTTP 500'] });
     const notice = watching.notice.get();
-    expect(notice?.feedback.tone).toBe('warning');
-    expect(notice?.feedback.text).toBe('Frieren mise en pause · échec MyAnimeList');
+    expect(notice?.feedback).toMatchObject({ tone: 'warning', text: 'Frieren mise en pause · échec MyAnimeList' });
     notice?.retry?.();
-    expect(lastCall('SET_LIST_STATUS').payload).toEqual({ mediaId: FRIEREN.mediaId, malId: FRIEREN.malId, status: 'PAUSED', onlyFrom: 'CURRENT', services: ['mal'], coverUrl: null });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'mal', outcome: updated }]));
     await settle();
-    // « Annuler » rétablit les deux écritures
-    watching.notice.get()?.undo?.();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ status: 'CURRENT', onlyFrom: 'PAUSED', services: ['anilist', 'mal'] });
+    expect(lastCall('RETRY_DORMANT_JOB').payload).toEqual({ startedAt: job.startedAt });
+    expect(watching.notice.get()).toMatchObject({ feedback: { text: 'Frieren mise en pause · échec MyAnimeList' }, progress: { button: 'retry', done: 0, total: 1 } });
+    // « Annuler » pendant l'essai : rien n'est envoyé
+    await expect(Promise.race([ctl.undoDormant(), settle().then(() => 'pending')])).resolves.toEqual([]);
+    expect(calls('UNDO_DORMANT_JOB')).toHaveLength(0);
+    const retry = await accept('RETRY_DORMANT_JOB', 'PAUSED', [FRIEREN], ['mal']);
+    await finish(retry, { updated: 1, written: writtenOn([FRIEREN], ['anilist', 'mal']) });
+    expect(watching.notice.get()?.progress).toBeUndefined();
+    expect(watching.notice.get()?.feedback.text).toBe('Frieren mise en pause');
+    expect(watching.notice.get()?.undo).not.toBeNull();
   });
 
-  it('échec complet : erreur, la série reste, pas d’« Annuler »', async () => {
+  it('abandon : START_DORMANT_JOB { DROPPED } ; échec complet : erreur, la série reste, « Réessayer » sans « Annuler »', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.dropDormant(FRIEREN);
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ status: 'DROPPED', onlyFrom: 'CURRENT' });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: { status: 'error', message: 'Hors ligne' } }]));
     await settle();
+    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', status: 'DROPPED', entries: [FRIEREN] });
+    const job = await accept('START_DORMANT_JOB', 'DROPPED', [FRIEREN]);
+    await finish(job, { failed: 1, toRetry: [{ entry: FRIEREN }], messages: ['Frieren · AniList : Hors ligne'] });
     const notice = watching.notice.get();
     expect(notice?.feedback.tone).toBe('error');
     expect(notice?.undo).toBeNull();
@@ -313,21 +309,43 @@ describe('createDormantController : pause, abandon, annuler', () => {
     expect(dormantTitles()).toEqual(['Vinland Saga', 'Frieren']);
   });
 
-  it('abandon : « … abandonnée », annuler renvoie onlyFrom DROPPED', async () => {
+  it('abandon écrit : « … abandonnée », « Annuler » envoie UNDO_DORMANT_JOB', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.dropDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
     await settle();
+    const job = await accept('START_DORMANT_JOB', 'DROPPED', [FRIEREN]);
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)] });
     expect(watching.notice.get()?.feedback.text).toBe('Frieren abandonnée');
     void ctl.undoDormant();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ status: 'CURRENT', onlyFrom: 'DROPPED', services: ['anilist'] });
+    await settle();
+    expect(lastCall('UNDO_DORMANT_JOB').payload).toEqual({ startedAt: job.startedAt });
   });
 
+  it('deux pauses de suite : une tâche à la fois, la seconde part à la fin de la première', async () => {
+    await showList([FRIEREN, VINLAND, BOCCHI]);
+    void ctl.pauseDormant(FRIEREN);
+    void ctl.pauseDormant(VINLAND);
+    await settle();
+    expect(calls('START_DORMANT_JOB')).toHaveLength(1);
+    expect(ctl.store.get().busy).toEqual(new Set([key(FRIEREN), key(VINLAND)]));
+    const first = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    await finish(first, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)] });
+    await settle();
+    expect(calls('START_DORMANT_JOB')).toHaveLength(2);
+    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', status: 'PAUSED', entries: [VINLAND] });
+    // Un nouveau lot remplace le bilan stocké : son « Annuler » ne vaut plus
+    await accept('START_DORMANT_JOB', 'PAUSED', [VINLAND]);
+    expect(watching.notice.get()?.undo).toBeNull();
+  });
+
+});
+
+describe('createDormantController : « Tout mettre en pause »', () => {
   it('« Tout mettre en pause » : un seul message au service worker, « n / N » et bilan lus dans la tâche, « Annuler » lance la tâche inverse', async () => {
     await showList([FRIEREN, VINLAND, DANDADAN]);
     void ctl.pauseAllDormant();
     await settle();
-    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', entries: [VINLAND, FRIEREN] });
+    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', status: 'PAUSED', entries: [VINLAND, FRIEREN] });
     expect(calls('SET_LIST_STATUS')).toHaveLength(0);
     expect(ctl.store.get()).toMatchObject({ bulk: true, progress: { done: 0, total: 2 } });
     const { job, items } = jobOf('PAUSED', [VINLAND, FRIEREN]);
@@ -335,7 +353,7 @@ describe('createDormantController : pause, abandon, annuler', () => {
     await storeJob(job, items);
     await storeJob({ ...job, cursor: 1, done: 1, updated: 1, written: writtenOn([VINLAND]) });
     expect(ctl.store.get()).toMatchObject({ bulk: true, progress: { done: 1, total: 2 } });
-    await storeJob({ ...job, status: 'done', cursor: 2, done: 2, updated: 2, written: writtenOn([VINLAND, FRIEREN]) });
+    await storeJob({ ...job, status: 'done', cursor: 2, done: 2, updated: 2, written: writtenOn([VINLAND, FRIEREN]), left: [key(VINLAND), key(FRIEREN)] });
     expect(ctl.store.get()).toMatchObject({ bulk: false, progress: null });
     expect(shownTitles()).toEqual(['Dandadan']);
     expect(watching.notice.get()?.feedback).toMatchObject({ tone: 'success', text: '2 séries mises en pause' });
@@ -408,22 +426,6 @@ describe('createDormantController : pause, abandon, annuler', () => {
     expect(ctl.store.get().bulk).toBe(false);
   });
 
-  it('pause seule finie pendant le lot : le groupe reste occupé jusqu’à la fin de la tâche', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    void ctl.pauseDormant(FRIEREN);
-    const single = lastCall('SET_LIST_STATUS');
-    void ctl.pauseAllDormant();
-    await settle();
-    // Frieren en cours d'écriture : hors du lot
-    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', entries: [VINLAND, BOCCHI] });
-    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI]);
-    lastCall('START_DORMANT_JOB').resolve({ ok: true, data: job });
-    await storeJob(job, items);
-    single.resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(ctl.store.get().bulk).toBe(true);
-  });
-
   it('lot refusé par le service worker (un lot tourne déjà) : bandeau d’échec, le groupe libéré', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseAllDormant();
@@ -434,26 +436,32 @@ describe('createDormantController : pause, abandon, annuler', () => {
     expect(watching.notice.get()?.feedback).toMatchObject({ tone: 'error' });
   });
 
+});
+
+describe('createDormantController : « Annuler » du bandeau', () => {
   it('« Annuler » disparaît avec le bandeau', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
     await settle();
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)] });
     vi.advanceTimersByTime(60_000);
     expect(watching.notice.get()).toBeNull();
-    const before = calls('SET_LIST_STATUS').length;
     await ctl.undoDormant();
-    expect(calls('SET_LIST_STATUS')).toHaveLength(before);
+    expect(calls('UNDO_DORMANT_JOB')).toHaveLength(0);
   });
 
   it('« Annuler » renvoie les séries remises en cours (focus de l’hôte) ; l’hôte peut porter le clic du bandeau', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
     await settle();
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)] });
     const restored = ctl.undoDormant();
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await expect(restored).resolves.toEqual([`${FRIEREN.mediaId}:${FRIEREN.malId}`]);
+    await settle();
+    const undo = await accept('UNDO_DORMANT_JOB', 'CURRENT', [FRIEREN], ['anilist']);
+    await finish(undo, { updated: 1, written: writtenOn([FRIEREN]) });
+    await expect(restored).resolves.toEqual([key(FRIEREN)]);
 
     // Hôte fourni : le « Annuler » du bandeau passe par lui (focus après l'écriture), jamais directement par le contrôleur
     ctl.dispose();
@@ -461,19 +469,21 @@ describe('createDormantController : pause, abandon, annuler', () => {
     ctl.start();
     await settle();
     void ctl.pauseDormant(VINLAND);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
     await settle();
-    const before = calls('SET_LIST_STATUS').length;
+    const second = await accept('START_DORMANT_JOB', 'PAUSED', [VINLAND]);
+    await finish(second, { updated: 1, written: writtenOn([VINLAND]), left: [key(VINLAND)] });
     watching.notice.get()?.undo?.();
+    await settle();
     expect(onUndo).toHaveBeenCalledTimes(1);
-    expect(calls('SET_LIST_STATUS')).toHaveLength(before);
+    expect(calls('UNDO_DORMANT_JOB')).toHaveLength(1);
   });
 
-  it('déconnexion puis reconnexion d’un compte dans le délai : « Annuler » retiré, rien n’est écrit sur le nouveau compte', async () => {
+  it('déconnexion puis reconnexion d’un compte dans le délai : « Annuler » retiré, rien n’est envoyé', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }, { service: 'mal', outcome: updated }]));
     await settle();
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN], ['anilist', 'mal']), left: [key(FRIEREN)] });
     expect(watching.notice.get()?.undo).not.toBeNull();
     // MyAnimeList (pas le service affiché) : déconnecté puis reconnecté, peut-être à un autre compte
     accounts.mal.set(LOGGED_OUT);
@@ -482,22 +492,21 @@ describe('createDormantController : pause, abandon, annuler', () => {
     const notice = watching.notice.get();
     expect(notice?.feedback.text).toBe('Frieren mise en pause');
     expect(notice?.undo).toBeNull();
-    const before = calls('SET_LIST_STATUS').length;
     await expect(ctl.undoDormant()).resolves.toEqual([]);
-    expect(calls('SET_LIST_STATUS')).toHaveLength(before);
+    expect(calls('UNDO_DORMANT_JOB')).toHaveLength(0);
   });
 
   it('service affiché changé : « Annuler » retiré', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
     await settle();
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)] });
     preferred.set('mal');
     await settle();
     expect(watching.notice.get()?.undo ?? null).toBeNull();
-    const before = calls('SET_LIST_STATUS').length;
     await ctl.undoDormant();
-    expect(calls('SET_LIST_STATUS')).toHaveLength(before);
+    expect(calls('UNDO_DORMANT_JOB')).toHaveLength(0);
   });
 });
 
@@ -519,27 +528,25 @@ describe('createDormantController : « Garder » en échec', () => {
   });
 });
 
-describe('createDormantController : « Réessayer » d’une pause seule', () => {
-  it('« Réessayer » (d’une pause, puis d’un « Annuler ») : le bandeau reste, la progression sur « Réessayer », « Annuler » inactif', async () => {
+describe('createDormantController : « Pause » seule, popup fermé puis rouvert', () => {
+  it('popup fermé pendant la pause, rouvert dans les 2 minutes : « Annuler » proposé, il remet la série en cours', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }, { service: 'mal', outcome: { status: 'error', message: 'HTTP 500' } }]));
     await settle();
-    watching.notice.get()?.retry?.();
-    expect(watching.notice.get()).toMatchObject({ feedback: { text: 'Frieren mise en pause · échec MyAnimeList' }, progress: { button: 'retry', done: 0, total: 1 } });
-    // « Annuler » pendant l'essai : rien n'est envoyé
-    const sent = calls('SET_LIST_STATUS').length;
-    watching.notice.get()?.undo?.();
-    expect(calls('SET_LIST_STATUS')).toHaveLength(sent);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'mal', outcome: updated }]));
+    const job = await accept('START_DORMANT_JOB', 'PAUSED', [FRIEREN]);
+    // Popup fermé avant le bilan : la tâche continue dans le service worker
+    reopen();
+    await finish(job, { updated: 1, written: writtenOn([FRIEREN]), left: [key(FRIEREN)] });
+    await showList([VINLAND]);
+    const notice = watching.notice.get();
+    expect(notice?.feedback).toMatchObject({ tone: 'success', text: 'Frieren mise en pause' });
+    notice?.undo?.();
     await settle();
-    expect(watching.notice.get()?.progress).toBeUndefined();
-    // « Annuler » en échec sur MyAnimeList, puis son « Réessayer »
-    watching.notice.get()?.undo?.();
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }, { service: 'mal', outcome: { status: 'error', message: 'HTTP 500' } }]));
-    await settle();
-    watching.notice.get()?.retry?.();
-    expect(watching.notice.get()?.progress).toEqual({ button: 'retry', done: 0, total: 1 });
+    expect(lastCall('UNDO_DORMANT_JOB').payload).toEqual({ startedAt: job.startedAt });
+    const undo = await accept('UNDO_DORMANT_JOB', 'CURRENT', [FRIEREN], ['anilist']);
+    await finish(undo, { updated: 1, written: writtenOn([FRIEREN]) });
+    expect(shownTitles()).toContain('Frieren');
+    expect(watching.notice.get()?.feedback.text).toBe('Frieren remise en cours');
   });
 });
 
@@ -559,7 +566,7 @@ describe('createDormantController : liste relue avant d’écrire (POP-03)', () 
     lastCall('GET_WATCHING').resolve({ ok: true, data: list(fresh) });
     await settle();
     expect(calls('SET_LIST_STATUS')).toHaveLength(0);
-    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', entries: [VINLAND, BOCCHI] });
+    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', status: 'PAUSED', entries: [VINLAND, BOCCHI] });
   });
 
   it('relecture en échec (liste en cache gardée avec une alerte) : « Pause » n’envoie rien, bandeau d’échec', async () => {
@@ -583,7 +590,7 @@ describe('createDormantController : popup fermé pendant le lot (POP-05, tâche 
     await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
     expect(ctl.store.get()).toMatchObject({ bulk: true, progress: { done: 2, total: 3 } });
     expect(calls('START_DORMANT_JOB')).toHaveLength(0);
-    await storeJob({ ...job, status: 'done', cursor: 3, done: 3, updated: 3, written: writtenOn([VINLAND, BOCCHI, FRIEREN]) });
+    await storeJob({ ...job, status: 'done', cursor: 3, done: 3, updated: 3, written: writtenOn([VINLAND, BOCCHI, FRIEREN]), left: [key(VINLAND), key(BOCCHI), key(FRIEREN)] });
     expect(ctl.store.get()).toMatchObject({ bulk: false, progress: null });
     expect(watching.notice.get()?.feedback.text).toBe('3 séries mises en pause');
     expect(shownTitles()).toEqual(['Dandadan']);
@@ -638,16 +645,3 @@ describe('createDormantController : popup fermé pendant le lot (POP-05, tâche 
   });
 });
 
-describe('createDormantController : « Réessayer » en cours', () => {
-  it('« Réessayer » en cours : l’« Annuler » de l’essai précédent n’envoie rien (guard)', async () => {
-    await showList([FRIEREN, VINLAND]);
-    void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }, { service: 'mal', outcome: { status: 'error', message: 'HTTP 500' } }]));
-    await settle();
-    watching.notice.get()?.retry?.();
-    const sent = calls('SET_LIST_STATUS').length;
-    await expect(Promise.race([ctl.undoDormant(), settle().then(() => 'pending')])).resolves.toEqual([]);
-    expect(calls('SET_LIST_STATUS')).toHaveLength(sent);
-  });
-
-});

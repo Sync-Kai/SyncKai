@@ -14,6 +14,7 @@ import {
   type DormantJob,
   type DormantJobItem,
   type DormantJobKind,
+  type DormantFollowUpPayload,
   type DormantJobResult,
   type DormantWrite,
   type StartDormantPayload,
@@ -21,14 +22,15 @@ import {
 import { isJobStale } from '../shared/job';
 import { sameSessions, type SessionEpochs } from '../shared/session-epochs';
 import type { ServiceResult, SyncOutcome } from '../shared/sync.types';
-import { TRACKER_IDS, type TrackerId } from '../shared/tracker.types';
+import { TRACKER_IDS, TRACKER_LABELS, type TrackerId } from '../shared/tracker.types';
+import { entryKey } from '../shared/watching';
 import { setListStatus } from './controls';
 import { isRetryableStatus, JOB_RETRY_STATUSES } from './errors';
 import { createJobLoop, createJobStore, ensureResumeAlarm, reserveJob, RESUME_ALARM_PERIOD_MIN, type StepResult, type TransientKind } from './jobs/runner';
 import { sleep } from './rate-limit';
 
-// « Tout mettre en pause » des séries en sommeil et son « Annuler » (POP-05, option a de 2.6) : une série à la fois, au
-// rythme du lot, par le chemin de SET_LIST_STATUS (controls.ts › setListStatus : `onlyFrom` relu sous le verrou de la
+// Séries en sommeil : « Pause », « Abandonner », « Tout mettre en pause » et leur « Annuler » (POP-05, option a de 2.6) :
+// une série à la fois, au rythme du lot, par le chemin de SET_LIST_STATUS (controls.ts › setListStatus : `onlyFrom` relu sous le verrou de la
 // fiche). Tâche reprenable (jobs/runner.ts) : popup fermé ou service worker arrêté, le lot continue (alarme de reprise),
 // sans jamais réécrire une série (curseur ; une série déjà écrite ne vérifie plus `onlyFrom`). Le popup ne fait que lire
 // la tâche (dormant:job) : progression, bilan, jeu d'annulation et séries à réessayer.
@@ -62,21 +64,35 @@ function resultsOf(outcome: SyncOutcome, services: readonly TrackerId[]): Servic
   return services.map((service) => ({ service, outcome: { status: 'error', message: outcome.message, ...(outcome.code ? { code: outcome.code } : {}) } }));
 }
 
-/** Pause : le service affiché d'abord (garde de progression), les autres seulement s'il l'a écrite ; « Annuler » : services écrits */
-async function writeItem(job: DormantJob, item: DormantJobItem): Promise<ServiceResult[]> {
+/**
+ * Sortie de « en cours » sur la liste affichée : écrite, déjà changée ailleurs (relue inchangée sans progression nouvelle :
+ * statut posé ailleurs) ou absente ; une série reprise ailleurs (progression relue plus avancée) y reste
+ */
+function leftShown(result: ServiceResult | undefined, seen: number): boolean {
+  const outcome = result?.outcome;
+  return outcome?.status === 'updated' || (outcome?.status === 'up-to-date' && outcome.progress <= seen) || (outcome?.status === 'skipped' && outcome.code === 'not-in-list');
+}
+
+/**
+ * Pause, abandon : le service affiché d'abord (garde de progression), les autres seulement s'il l'a écrite ; « Annuler » :
+ * services écrits. `left` : la série a quitté « en cours » sur la liste affichée
+ */
+async function writeItem(job: DormantJob, item: DormantJobItem): Promise<{ results: ServiceResult[]; left: boolean }> {
   const { entry } = item;
-  const base = { mediaId: entry.mediaId, malId: entry.malId, coverUrl: null };
+  const base = { mediaId: entry.mediaId, malId: entry.malId, coverUrl: null, status: job.kind, onlyFrom: job.onlyFrom };
   if (job.kind === 'CURRENT') {
     const services = item.services ?? [...TRACKER_IDS];
-    return resultsOf(await setListStatus({ ...base, status: 'CURRENT', onlyFrom: 'PAUSED', services }, { epochs: job.epochs }), services);
+    return { results: resultsOf(await setListStatus({ ...base, services }, { epochs: job.epochs }), services), left: false };
   }
   const shown = item.services ? item.services.filter((s) => s === job.service) : [job.service];
   const others = (item.services ?? [...TRACKER_IDS]).filter((s) => s !== job.service);
-  const first = shown.length > 0 ? resultsOf(await setListStatus({ ...base, status: 'PAUSED', onlyFrom: 'CURRENT', services: shown }, { epochs: job.epochs, maxProgress: entry.progress }), shown) : [];
+  const first = shown.length > 0 ? resultsOf(await setListStatus({ ...base, services: shown }, { epochs: job.epochs, maxProgress: entry.progress }), shown) : [];
+  const shownResult = first.find((r) => r.service === job.service);
   // Série encore en sommeil sur la liste affichée (écrite là), ou « Réessayer » qui ne vise pas ce service
-  const proceed = shown.length === 0 || first.some((r) => r.service === job.service && r.outcome.status === 'updated');
-  if (!proceed || others.length === 0) return first;
-  return [...first, ...resultsOf(await setListStatus({ ...base, status: 'PAUSED', onlyFrom: 'CURRENT', services: others }, { epochs: job.epochs }), others)];
+  const proceed = shown.length === 0 || shownResult?.outcome.status === 'updated';
+  const left = leftShown(shownResult, entry.progress);
+  if (!proceed || others.length === 0) return { results: first, left };
+  return { results: [...first, ...resultsOf(await setListStatus({ ...base, services: others }, { epochs: job.epochs }), others)], left };
 }
 
 /** Traite UNE série. Ne lève jamais (setListStatus non plus) */
@@ -90,12 +106,15 @@ async function processItem(job: DormantJob, item: DormantJobItem, isLastAttempt:
     const message = t('sync.sessionClosed');
     return { kind: 'event', event: { type: 'stop', message, at: at() }, stop: message };
   }
-  const results = await writeItem(job, item);
+  const { results, left } = await writeItem(job, item);
   const written = results.filter((r) => r.outcome.status === 'updated').map((r) => r.service);
+  const key = entryKey(item.entry);
   // Jeu d'annulation écrit aussitôt : une nouvelle tentative de la série ne le perd pas
-  if (written.length > 0) await store.update((j) => j && { ...j, written: mergeWrites(j.written, [{ entry: item.entry, services: written }]) });
+  if (written.length > 0 || left) {
+    await store.update((j) => j && { ...j, written: written.length > 0 ? mergeWrites(j.written, [{ entry: item.entry, services: written }]) : j.written, left: left && !j.left.includes(key) ? [...j.left, key] : j.left });
+  }
   const errors = results.filter((r) => r.outcome.status === 'error');
-  const detail = errors.map((r) => (r.outcome.status === 'error' ? r.outcome.message : '')).join(' · ');
+  const detail = errors.map((r) => (r.outcome.status === 'error' ? t('common.serviceMessage', { service: TRACKER_LABELS[r.service], message: r.outcome.message }) : '')).join(' · ');
   const transient = transientOf(results);
   if (transient !== null && !isLastAttempt(transient)) return { kind: 'retry', reason: transient, service: null, error: detail };
   if (errors.length > 0) {
@@ -126,9 +145,9 @@ const loop = createJobLoop<DormantJob>({
 const failure = (code: 'BUSY' | 'NOT_FOUND' | 'NOT_CONNECTED' | 'API_ERROR'): DormantJobResult => ({ ok: false, code, message: t('inline.updateFailed') });
 
 /** Réserve la tâche (une seule à la fois) et lance la boucle */
-async function launch(kind: DormantJobKind, items: readonly DormantJobItem[], service: TrackerId, epochs: SessionEpochs, written: DormantWrite[] = []): Promise<DormantJobResult> {
+async function launch(kind: DormantJobKind, items: readonly DormantJobItem[], service: TrackerId, epochs: SessionEpochs, options?: { written?: DormantWrite[]; onlyFrom?: DormantJobKind }): Promise<DormantJobResult> {
   if (items.length === 0) return failure('NOT_FOUND');
-  const started = await reserveJob(store, () => startDormantJob(kind, items, service, epochs, Date.now(), written));
+  const started = await reserveJob(store, () => startDormantJob(kind, items, service, epochs, Date.now(), options));
   if (started === null) return failure('BUSY');
   await chrome.alarms.create(DORMANT_JOB_ALARM, { periodInMinutes: RESUME_ALARM_PERIOD_MIN });
   log.info(`Lot en sommeil (${kind}) : ${items.length} séries`);
@@ -136,10 +155,13 @@ async function launch(kind: DormantJobKind, items: readonly DormantJobItem[], se
   return { ok: true, data: started };
 }
 
-/** Bilan terminé dont « Annuler » / « Réessayer » valent encore : même sessions qu'au lancement, compte inchangé pendant le lot */
-async function finishedJob(): Promise<{ job: DormantJob; epochs: SessionEpochs } | null> {
+/**
+ * Bilan `startedAt` terminé dont « Annuler » / « Réessayer » valent encore : toujours le dernier lot, mêmes sessions qu'au
+ * lancement, compte inchangé pendant le lot
+ */
+async function finishedJob(startedAt: number): Promise<{ job: DormantJob; epochs: SessionEpochs } | null> {
   const job = await store.read();
-  if (!job || job.status === 'running' || job.sessionChanged) return null;
+  if (!job || job.startedAt !== startedAt || job.status === 'running' || job.sessionChanged) return null;
   const epochs = await getOpenSessions();
   return sameSessions(job.epochs, epochs) ? { job, epochs } : null;
 }
@@ -153,33 +175,33 @@ async function guarded(run: () => Promise<DormantJobResult>): Promise<DormantJob
   }
 }
 
-/** START_DORMANT_JOB : « Tout mettre en pause » des séries affichées en sommeil */
-export function startDormantBulk({ service, entries }: StartDormantPayload): Promise<DormantJobResult> {
+/** START_DORMANT_JOB : « Pause », « Abandonner » (une série) ou « Tout mettre en pause » des séries affichées en sommeil */
+export function startDormantBulk({ service, status, entries }: StartDormantPayload): Promise<DormantJobResult> {
   return guarded(async () => {
     const epochs = await getOpenSessions();
     if (epochs[service] === undefined) return failure('NOT_CONNECTED');
-    return launch('PAUSED', entries.map((entry) => ({ entry })), service, epochs);
+    return launch(status, entries.map((entry) => ({ entry })), service, epochs);
   });
 }
 
-/** UNDO_DORMANT_JOB : remet en cours les séries (et services) que le dernier lot a écrites */
-export function undoDormantJob(): Promise<DormantJobResult> {
+/** UNDO_DORMANT_JOB : remet en cours les séries (et services) que ce lot a écrites, depuis le statut qu'il a écrit */
+export function undoDormantJob({ startedAt }: DormantFollowUpPayload): Promise<DormantJobResult> {
   return guarded(async () => {
-    const found = await finishedJob();
-    if (found === null || found.job.kind !== 'PAUSED') return failure('NOT_FOUND');
+    const found = await finishedJob(startedAt);
+    if (found === null || found.job.kind === 'CURRENT') return failure('NOT_FOUND');
     const { job, epochs } = found;
-    return launch('CURRENT', job.written.map(({ entry, services }) => ({ entry, services })), job.service, epochs);
+    return launch('CURRENT', job.written.map(({ entry, services }) => ({ entry, services })), job.service, epochs, { onlyFrom: job.kind });
   });
 }
 
 /** RETRY_DORMANT_JOB : séries en échec du dernier lot (et celles jamais traitées d'un lot arrêté), écritures précédentes gardées */
-export function retryDormantJob(): Promise<DormantJobResult> {
+export function retryDormantJob({ startedAt }: DormantFollowUpPayload): Promise<DormantJobResult> {
   return guarded(async () => {
-    const found = await finishedJob();
+    const found = await finishedJob(startedAt);
     if (found === null) return failure('NOT_FOUND');
     const { job, epochs } = found;
     const items = [...job.toRetry, ...notDone(job, await store.readItems())];
-    return launch(job.kind, items, job.service, epochs, job.written);
+    return launch(job.kind, items, job.service, epochs, { written: job.written, onlyFrom: job.onlyFrom });
   });
 }
 

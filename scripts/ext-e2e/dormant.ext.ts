@@ -74,4 +74,25 @@ describe('Séries en sommeil', () => {
     await waitFor('bilan de l’annulation', async () => ((await again.$eval('[data-watching-notice]', (el) => (el as HTMLElement).innerText)).includes(en('watching.dormant.restoredMany_other', { count: 3 })) ? true : null), 10_000);
     expectCleanRun(h, run.anilist, run.mal);
   });
+
+  it('« Pause » d’une série, popup fermé aussitôt : mise en pause, « Annuler » proposé à la réouverture et la remet en cours', async (context) => {
+    const run = await launch(context, SERIES);
+    const { h } = run;
+    const popup = await openPopup(h);
+    await openDormantGroup(popup);
+    const key = `${BOCCHI.mediaId}:${BOCCHI.malId}`;
+    await clickOn(popup, sel(`dormant-pause-${key}`));
+    await popup.close();
+    const status = (): [string | undefined, string | undefined] => [run.anilist.entry(ANILIST_A.token, BOCCHI.mediaId)?.status, run.mal.entry(MAL_A.token, BOCCHI.malId)?.status];
+    await waitFor('série en pause sur les deux listes', async () => (status().join() === 'PAUSED,on_hold' ? true : null), 10_000);
+
+    const again = await openPopup(h);
+    await again.waitForSelector(sel('watching-undo'));
+    expect(await again.$eval('[data-watching-notice]', (el) => (el as HTMLElement).innerText)).toContain(en('watching.dormant.paused', { title: BOCCHI.title }));
+    await clickOn(again, sel('watching-undo'));
+    await waitFor('série remise en cours sur les deux listes', async () => (status().join() === 'CURRENT,watching' ? true : null), 10_000);
+    // Les deux autres séries n'ont jamais été touchées
+    expect(statuses(run).anilist).toEqual(['CURRENT', 'CURRENT', 'CURRENT']);
+    expectCleanRun(h, run.anilist, run.mal);
+  });
 });
