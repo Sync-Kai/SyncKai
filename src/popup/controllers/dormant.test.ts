@@ -5,9 +5,9 @@ import type { TrackerId } from '../../shared/tracker.types';
 import type { WatchingEntry, WatchingList } from '../../shared/watching.types';
 import { setLocale } from '../../i18n';
 import { STORAGE_KEYS } from '../../protocol/storage-keys';
+import { DORMANT_JOB_ITEMS_KEY, DORMANT_JOB_KEY, startDormantJob, type DormantJob, type DormantJobItem, type DormantJobKind, type DormantWrite } from '../../shared/dormant-job';
 import { installFakeChrome } from '../../test/fake-chrome';
 import { createStore, LOGGED_OUT, type AccountState, type ExclusionsState, type Store } from '../../ui/state';
-import { popupTimeouts } from '../timeouts';
 import type { DormantController } from './dormant';
 import type { WatchingController } from './watching';
 
@@ -47,8 +47,6 @@ const { createDormantController } = await import('./dormant');
 
 const NOW = Date.UTC(2026, 10, 8, 12);
 const DAY = 86_400_000;
-/** Rythme des lots du popup ; 0 dans les autres tests (aucune attente entre deux séries) */
-const PACE_MS = popupTimeouts.dormantPaceMs;
 
 async function settle(): Promise<void> {
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -90,6 +88,17 @@ const list = (entries: WatchingEntry[]): WatchingList => ({ service: 'anilist', 
 
 const updated = { status: 'updated', progress: 7, completed: false } as const;
 const outcome = (title: string, results: { service: TrackerId; outcome: ServiceOutcome }[]): SyncOutcome => ({ status: 'synced', mediaTitle: title, results });
+
+/** Sessions des comptes enregistrés (TOKENS, génération 0) */
+const EPOCHS = { anilist: 0, mal: 0 };
+/** Tâche telle que le service worker la crée (faux service worker : sa progression est posée à la main dans le stockage) */
+const jobOf = (kind: DormantJobKind, entries: WatchingEntry[], services?: TrackerId[], at = NOW): { job: DormantJob; items: readonly DormantJobItem[] } =>
+  startDormantJob(kind, entries.map((entry) => (services ? { entry, services } : { entry })), 'anilist', EPOCHS, at);
+const writtenOn = (entries: WatchingEntry[], services: TrackerId[] = ['anilist']): DormantWrite[] => entries.map((entry) => ({ entry, services }));
+async function storeJob(job: DormantJob, items?: readonly DormantJobItem[]): Promise<void> {
+  await chrome.storage.local.set({ [DORMANT_JOB_KEY]: job, ...(items ? { [DORMANT_JOB_ITEMS_KEY]: items } : {}) });
+  await settle();
+}
 
 let watching: WatchingController;
 let ctl: DormantController;
@@ -149,7 +158,6 @@ beforeEach(() => {
   keep.marks = {};
   keep.read.mockReset().mockImplementation(() => Promise.resolve({ ...keep.marks }));
   keep.write.mockReset().mockResolvedValue(undefined);
-  popupTimeouts.dormantPaceMs = 0;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   preferred = createStore<TrackerId | null>('anilist');
   onUndo.mockReset();
@@ -315,34 +323,115 @@ describe('createDormantController : pause, abandon, annuler', () => {
     expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ status: 'CURRENT', onlyFrom: 'DROPPED', services: ['anilist'] });
   });
 
-  it('« Tout mettre en pause » : une écriture par série, résultat regroupé, un seul « Annuler » pour toutes', async () => {
+  it('« Tout mettre en pause » : un seul message au service worker, « n / N » et bilan lus dans la tâche, « Annuler » lance la tâche inverse', async () => {
     await showList([FRIEREN, VINLAND, DANDADAN]);
     void ctl.pauseAllDormant();
-    expect(calls('SET_LIST_STATUS')).toHaveLength(1);
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: VINLAND.mediaId, status: 'PAUSED', onlyFrom: 'CURRENT' });
-    // Progression du bouton : séries écrites sur le total
-    expect(ctl.store.get().progress).toEqual({ done: 0, total: 2 });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
     await settle();
-    expect(ctl.store.get().progress).toEqual({ done: 1, total: 2 });
-    expect(calls('SET_LIST_STATUS')).toHaveLength(2);
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: FRIEREN.mediaId, status: 'PAUSED' });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(ctl.store.get().progress).toBeNull();
+    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', entries: [VINLAND, FRIEREN] });
+    expect(calls('SET_LIST_STATUS')).toHaveLength(0);
+    expect(ctl.store.get()).toMatchObject({ bulk: true, progress: { done: 0, total: 2 } });
+    const { job, items } = jobOf('PAUSED', [VINLAND, FRIEREN]);
+    lastCall('START_DORMANT_JOB').resolve({ ok: true, data: job });
+    await storeJob(job, items);
+    await storeJob({ ...job, cursor: 1, done: 1, updated: 1, written: writtenOn([VINLAND]) });
+    expect(ctl.store.get()).toMatchObject({ bulk: true, progress: { done: 1, total: 2 } });
+    await storeJob({ ...job, status: 'done', cursor: 2, done: 2, updated: 2, written: writtenOn([VINLAND, FRIEREN]) });
+    expect(ctl.store.get()).toMatchObject({ bulk: false, progress: null });
     expect(shownTitles()).toEqual(['Dandadan']);
     expect(watching.notice.get()?.feedback).toMatchObject({ tone: 'success', text: '2 séries mises en pause' });
 
     watching.notice.get()?.undo?.();
-    // « Annuler » : le groupe attend, sans progression (le bouton nomme la pause groupée)
+    await settle();
+    expect(calls('UNDO_DORMANT_JOB')).toHaveLength(1);
+    expect(calls('SET_LIST_STATUS')).toHaveLength(0);
+    const undo = jobOf('CURRENT', [VINLAND, FRIEREN], ['anilist'], NOW + 1_000);
+    lastCall('UNDO_DORMANT_JOB').resolve({ ok: true, data: undo.job });
+    await storeJob(undo.job, undo.items);
+    await storeJob({ ...undo.job, cursor: 1, done: 1, updated: 1, written: writtenOn([VINLAND]) });
+    // Bandeau gardé, progression sur « Annuler » ; le groupe attend (sans « n / N » sur la pause groupée)
+    expect(watching.notice.get()).toMatchObject({ feedback: { text: '2 séries mises en pause' }, progress: { button: 'undo', done: 1, total: 2 } });
     expect(ctl.store.get()).toMatchObject({ bulk: true, progress: null });
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: VINLAND.mediaId, status: 'CURRENT', onlyFrom: 'PAUSED', services: ['anilist'] });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
+    // Un second « Annuler » pendant la tâche n'envoie rien
+    watching.notice.get()?.undo?.();
     await settle();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: FRIEREN.mediaId, status: 'CURRENT', onlyFrom: 'PAUSED' });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await settle();
+    expect(calls('UNDO_DORMANT_JOB')).toHaveLength(1);
+    await storeJob({ ...undo.job, status: 'done', cursor: 2, done: 2, updated: 2, written: writtenOn([VINLAND, FRIEREN]) });
     expect(watching.notice.get()?.feedback).toMatchObject({ tone: 'success', text: '2 séries remises en cours' });
+    expect(watching.notice.get()?.undo).toBeNull();
+    expect(shownTitles()).toEqual(expect.arrayContaining(['Vinland Saga', 'Frieren']));
+  });
+
+  it('« Tout mettre en pause » : une série en échec complet est comptée ; « Réessayer » envoie RETRY_DORMANT_JOB', async () => {
+    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
+    void ctl.pauseAllDormant();
+    await settle();
+    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI, FRIEREN]);
+    lastCall('START_DORMANT_JOB').resolve({ ok: true, data: job });
+    await storeJob(job, items);
+    await storeJob({ ...job, status: 'done', cursor: 3, done: 3, updated: 2, toRetry: [{ entry: BOCCHI }], messages: ['Bocchi the Rock! · Hors ligne'], written: writtenOn([VINLAND, FRIEREN]) });
+    const notice = watching.notice.get();
+    expect(notice?.feedback).toMatchObject({ tone: 'warning', text: '2 séries mises en pause · 1 en échec' });
+    expect(notice?.feedback.detail).toContain('Bocchi the Rock! · Hors ligne');
+    expect(notice?.undo).not.toBeNull();
+    notice?.retry?.();
+    await settle();
+    expect(calls('RETRY_DORMANT_JOB')).toHaveLength(1);
+    expect(watching.notice.get()?.progress).toEqual({ button: 'retry', done: 0, total: 1 });
+  });
+
+  it('« Tout mettre en pause » arrêté (limite de débit persistante) : la suite comptée en échec, « Réessayer » proposé', async () => {
+    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
+    void ctl.pauseAllDormant();
+    await settle();
+    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI, FRIEREN]);
+    lastCall('START_DORMANT_JOB').resolve({ ok: true, data: job });
+    await storeJob(job, items);
+    await storeJob({ ...job, status: 'stopped', cursor: 2, done: 2, updated: 1, toRetry: [{ entry: BOCCHI, services: ['anilist'] }], message: 'Trop de requêtes', messages: ['Bocchi the Rock! · Trop de requêtes'], written: writtenOn([VINLAND]) });
+    const notice = watching.notice.get();
+    expect(notice?.feedback).toMatchObject({ tone: 'warning', text: 'Vinland Saga mise en pause · 2 en échec' });
+    expect(notice?.retry).not.toBeNull();
+    expect(ctl.store.get().bulk).toBe(false);
+  });
+
+  it('« Tout mettre en pause » : compte changé pendant le lot, ni « Annuler » ni « Réessayer »', async () => {
+    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
+    void ctl.pauseAllDormant();
+    await settle();
+    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI, FRIEREN]);
+    lastCall('START_DORMANT_JOB').resolve({ ok: true, data: job });
+    await storeJob(job, items);
+    await storeJob({ ...job, status: 'stopped', cursor: 1, done: 1, updated: 1, sessionChanged: true, message: 'x', written: writtenOn([VINLAND]) });
+    const notice = watching.notice.get();
+    expect(notice?.feedback).toMatchObject({ tone: 'warning', text: 'Vinland Saga mise en pause · 2 en échec' });
+    expect(notice?.undo).toBeNull();
+    expect(notice?.retry).toBeNull();
+    expect(ctl.store.get().bulk).toBe(false);
+  });
+
+  it('pause seule finie pendant le lot : le groupe reste occupé jusqu’à la fin de la tâche', async () => {
+    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
+    void ctl.pauseDormant(FRIEREN);
+    const single = lastCall('SET_LIST_STATUS');
+    void ctl.pauseAllDormant();
+    await settle();
+    // Frieren en cours d'écriture : hors du lot
+    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', entries: [VINLAND, BOCCHI] });
+    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI]);
+    lastCall('START_DORMANT_JOB').resolve({ ok: true, data: job });
+    await storeJob(job, items);
+    single.resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
+    await settle();
+    expect(ctl.store.get().bulk).toBe(true);
+  });
+
+  it('lot refusé par le service worker (un lot tourne déjà) : bandeau d’échec, le groupe libéré', async () => {
+    await showList([FRIEREN, VINLAND]);
+    void ctl.pauseAllDormant();
+    await settle();
+    lastCall('START_DORMANT_JOB').resolve({ ok: false, code: 'BUSY', message: 'Occupé' });
+    await settle();
+    expect(ctl.store.get()).toMatchObject({ bulk: false, progress: null });
+    expect(watching.notice.get()?.feedback).toMatchObject({ tone: 'error' });
   });
 
   it('« Annuler » disparaît avec le bandeau', async () => {
@@ -412,67 +501,7 @@ describe('createDormantController : pause, abandon, annuler', () => {
   });
 });
 
-describe('createDormantController : lots interrompus, échecs complets, « Garder » en échec', () => {
-  it('« Tout mettre en pause » : une série en échec complet est comptée (jamais « 2 séries mises en pause » seul) ; « Réessayer » la reprend', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    void ctl.pauseAllDormant();
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: BOCCHI.mediaId });
-    lastCall('SET_LIST_STATUS').resolve({ status: 'error', message: 'Hors ligne' });
-    await settle();
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    const notice = watching.notice.get();
-    expect(notice?.feedback).toMatchObject({ tone: 'warning', text: '2 séries mises en pause · 1 en échec' });
-    expect(notice?.feedback.detail).toContain('Bocchi the Rock! · Hors ligne');
-    expect(notice?.undo).not.toBeNull();
-    notice?.retry?.();
-    expect(lastCall('SET_LIST_STATUS').payload).toEqual({ mediaId: BOCCHI.mediaId, malId: BOCCHI.malId, status: 'PAUSED', onlyFrom: 'CURRENT', coverUrl: null });
-  });
-
-  it('« Tout mettre en pause » : arrêt à la limite de débit, la suite « non faite » ; « Réessayer » reprend là', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    void ctl.pauseAllDormant();
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    lastCall('SET_LIST_STATUS').resolve(outcome('Bocchi the Rock!', [{ service: 'anilist', outcome: { status: 'error', message: 'Trop de requêtes', code: 'RATE_LIMITED' } }]));
-    await settle();
-    // Frieren jamais envoyée
-    expect(calls('SET_LIST_STATUS')).toHaveLength(2);
-    expect(ctl.store.get().bulk).toBe(false);
-    const notice = watching.notice.get();
-    expect(notice?.feedback).toMatchObject({ tone: 'warning', text: 'Vinland Saga mise en pause · 2 en échec' });
-    expect(notice?.feedback.detail).toContain('Trop de requêtes');
-    notice?.retry?.();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: BOCCHI.mediaId, status: 'PAUSED', services: ['anilist'] });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Bocchi the Rock!', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(lastCall('SET_LIST_STATUS').payload).toEqual({ mediaId: FRIEREN.mediaId, malId: FRIEREN.malId, status: 'PAUSED', onlyFrom: 'CURRENT', coverUrl: null });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(watching.notice.get()?.feedback).toMatchObject({ tone: 'success', text: '2 séries mises en pause' });
-    // « Annuler » rétablit les trois
-    watching.notice.get()?.undo?.();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: VINLAND.mediaId, status: 'CURRENT' });
-  });
-
-  it('« Tout mettre en pause » : compte changé entre deux séries, la suite n’est pas écrite, ni « Annuler » ni « Réessayer »', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    void ctl.pauseAllDormant();
-    accounts.mal.set(LOGGED_OUT);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(calls('SET_LIST_STATUS')).toHaveLength(1);
-    const notice = watching.notice.get();
-    expect(notice?.feedback).toMatchObject({ tone: 'warning', text: 'Vinland Saga mise en pause · 2 en échec' });
-    expect(notice?.undo).toBeNull();
-    expect(notice?.retry).toBeNull();
-    expect(ctl.store.get().bulk).toBe(false);
-    // Séries jamais envoyées libérées
-    expect(ctl.store.get().busy.size).toBe(0);
-  });
-
+describe('createDormantController : « Garder » en échec', () => {
   it('« Garder » en échec pendant un changement de service affiché : pas d’erreur, bandeau d’échec', async () => {
     await showList([FRIEREN, VINLAND]);
     let fail: (error: Error) => void = () => undefined;
@@ -490,78 +519,7 @@ describe('createDormantController : lots interrompus, échecs complets, « Garde
   });
 });
 
-describe('createDormantController : rythme des lots et occupation (PERF-02, POP-02)', () => {
-  it('« Tout mettre en pause » sur 20 séries : jamais plus de 10 écritures (20 requêtes AniList) en 60 s', async () => {
-    popupTimeouts.dormantPaceMs = PACE_MS;
-    await showList(Array.from({ length: 20 }, (_, i) => entry(300_000 + i, `Série ${i + 1}`, 40 + i)));
-    let finished = false;
-    void ctl.pauseAllDormant().then(() => (finished = true));
-    // Faux service worker : chaque écriture répond dans la demi-seconde, jusqu'à la fin du lot
-    const answered = new Set<PendingCall>();
-    for (let step = 0; !finished && step < 1_000; step++) {
-      for (const call of calls('SET_LIST_STATUS').filter((c) => !answered.has(c))) {
-        answered.add(call);
-        call.resolve(outcome('Série', [{ service: 'anilist', outcome: updated }]));
-      }
-      await vi.advanceTimersByTimeAsync(500);
-    }
-    const starts = calls('SET_LIST_STATUS').map((c) => c.at);
-    expect(starts).toHaveLength(20);
-    const busiest = Math.max(...starts.map((start) => starts.filter((at) => at >= start && at < start + 60_000).length));
-    expect(busiest).toBeLessThanOrEqual(10);
-    expect(watching.notice.get()?.feedback.text).toBe('20 séries mises en pause');
-  });
-
-  it('pause seule finie pendant le lot : le groupe reste occupé, une série gardée entre-temps n’est jamais mise en pause', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    // Frieren en cours d'écriture : hors du lot (Vinland Saga, puis Bocchi)
-    void ctl.pauseDormant(FRIEREN);
-    const single = lastCall('SET_LIST_STATUS');
-    void ctl.pauseAllDormant();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: VINLAND.mediaId, status: 'PAUSED' });
-    single.resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(ctl.store.get().bulk).toBe(true);
-    // Bocchi attend son tour : occupée (« Garder » désactivé à l'écran) ; un « Garder » passé quand même l'emporte
-    expect(ctl.store.get().busy.has(`${BOCCHI.mediaId}:${BOCCHI.malId}`)).toBe(true);
-    await ctl.keepDormant(BOCCHI);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(calls('SET_LIST_STATUS').map((c) => c.payload)).not.toContainEqual(expect.objectContaining({ mediaId: BOCCHI.mediaId }));
-    expect(ctl.store.get().bulk).toBe(false);
-    expect(ctl.store.get().busy.size).toBe(0);
-    expect(watching.notice.get()?.feedback.text).toBe('Vinland Saga mise en pause');
-  });
-
-  it('« Annuler » de 3 séries : le bandeau reste, « Annuler » porte 1 / 3 puis 2 / 3, ses boutons inactifs jusqu’au bout', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    void ctl.pauseAllDormant();
-    for (const title of ['Vinland Saga', 'Bocchi the Rock!', 'Frieren']) {
-      lastCall('SET_LIST_STATUS').resolve(outcome(title, [{ service: 'anilist', outcome: updated }]));
-      await settle();
-    }
-    expect(watching.notice.get()?.feedback.text).toBe('3 séries mises en pause');
-    // « Annuler » au rythme des lots, sur l'horloge simulée
-    popupTimeouts.dormantPaceMs = PACE_MS;
-    const sent = calls('SET_LIST_STATUS').length;
-    watching.notice.get()?.undo?.();
-    for (const done of [1, 2]) {
-      lastCall('SET_LIST_STATUS').resolve(outcome('Série', [{ service: 'anilist', outcome: updated }]));
-      await settle();
-      expect(watching.notice.get()).toMatchObject({ feedback: { text: '3 séries mises en pause' }, progress: { button: 'undo', done, total: 3 } });
-      // Un second « Annuler » pendant l'écriture n'envoie rien
-      watching.notice.get()?.undo?.();
-      await vi.advanceTimersByTimeAsync(PACE_MS);
-    }
-    // Délai du bandeau (10 s) dépassé : toujours affiché tant que la dernière série s'écrit
-    expect(watching.notice.get()?.progress).toEqual({ button: 'undo', done: 2, total: 3 });
-    expect(calls('SET_LIST_STATUS')).toHaveLength(sent + 3);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(watching.notice.get()?.feedback.text).toBe('3 séries remises en cours');
-    expect(watching.notice.get()?.progress).toBeUndefined();
-  });
-
+describe('createDormantController : « Réessayer » d’une pause seule', () => {
   it('« Réessayer » (d’une pause, puis d’un « Annuler ») : le bandeau reste, la progression sur « Réessayer », « Annuler » inactif', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
@@ -585,14 +543,6 @@ describe('createDormantController : rythme des lots et occupation (PERF-02, POP-
   });
 });
 
-/** Toutes les écritures répondues « écrite » (dans la demi-seconde) jusqu'à `done()`, sur l'horloge simulée */
-async function answerAll(done: () => boolean, answer: (call: PendingCall) => SyncOutcome = () => outcome('Série', [{ service: 'anilist', outcome: updated }]), except: PendingCall[] = []): Promise<void> {
-  for (let step = 0; !done() && step < 1_000; step++) {
-    for (const call of calls('SET_LIST_STATUS').filter((c) => !c.answered && !except.includes(c))) call.resolve(answer(call));
-    await vi.advanceTimersByTimeAsync(500);
-  }
-}
-
 describe('createDormantController : liste relue avant d’écrire (POP-03)', () => {
   it('liste en cache en cours de revalidation : « Pause » n’envoie rien, puis la liste relue décide (série reprise ailleurs)', async () => {
     await showList([FRIEREN, VINLAND, BOCCHI]);
@@ -603,13 +553,13 @@ describe('createDormantController : liste relue avant d’écrire (POP-03)', () 
     void ctl.pauseAllDormant();
     await settle();
     expect(calls('SET_LIST_STATUS')).toHaveLength(0);
+    expect(calls('START_DORMANT_JOB')).toHaveLength(0);
     // Frieren reprise sur un autre appareil : plus en sommeil dans la liste relue
-    lastCall('GET_WATCHING').resolve({ ok: true, data: list([{ ...FRIEREN, updatedAt: NOW - DAY }, VINLAND, BOCCHI]) });
+    const fresh = [{ ...FRIEREN, updatedAt: NOW - DAY }, VINLAND, BOCCHI];
+    lastCall('GET_WATCHING').resolve({ ok: true, data: list(fresh) });
     await settle();
-    expect(calls('SET_LIST_STATUS').map((c) => (c.payload as { mediaId: number }).mediaId)).toEqual([VINLAND.mediaId]);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(calls('SET_LIST_STATUS').map((c) => (c.payload as { mediaId: number }).mediaId)).toEqual([VINLAND.mediaId, BOCCHI.mediaId]);
+    expect(calls('SET_LIST_STATUS')).toHaveLength(0);
+    expect(lastCall('START_DORMANT_JOB').payload).toEqual({ service: 'anilist', entries: [VINLAND, BOCCHI] });
   });
 
   it('relecture en échec (liste en cache gardée avec une alerte) : « Pause » n’envoie rien, bandeau d’échec', async () => {
@@ -625,137 +575,70 @@ describe('createDormantController : liste relue avant d’écrire (POP-03)', () 
   });
 });
 
-describe('createDormantController : popup fermé pendant le lot (POP-05)', () => {
-  async function pauseTwoOfThree(): Promise<void> {
+describe('createDormantController : popup fermé pendant le lot (POP-05, tâche du service worker)', () => {
+  it('rouvert pendant le lot : « n / N » lu dans la tâche, le groupe attend ; bilan affiché à la fin', async () => {
+    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI, FRIEREN]);
+    await storeJob({ ...job, cursor: 2, done: 2, updated: 2, written: writtenOn([VINLAND, BOCCHI]) }, items);
+    reopen();
     await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    void ctl.pauseAllDormant();
-    for (const title of ['Vinland Saga', 'Bocchi the Rock!']) {
-      lastCall('SET_LIST_STATUS').resolve(outcome(title, [{ service: 'anilist', outcome: updated }]));
-      await settle();
-    }
-    // Popup fermé avant la fin du lot : Frieren envoyée, sans réponse ; la page meurt avec le lot
-    await settle();
-  }
+    expect(ctl.store.get()).toMatchObject({ bulk: true, progress: { done: 2, total: 3 } });
+    expect(calls('START_DORMANT_JOB')).toHaveLength(0);
+    await storeJob({ ...job, status: 'done', cursor: 3, done: 3, updated: 3, written: writtenOn([VINLAND, BOCCHI, FRIEREN]) });
+    expect(ctl.store.get()).toMatchObject({ bulk: false, progress: null });
+    expect(watching.notice.get()?.feedback.text).toBe('3 séries mises en pause');
+    expect(shownTitles()).toEqual(['Dandadan']);
+  });
 
-  it('rouvert peu après : « Annuler » encore proposé pour les séries écrites, et il les rétablit', async () => {
-    await pauseTwoOfThree();
+  it('rouvert peu après la fin : « Annuler » encore proposé, il envoie UNDO_DORMANT_JOB', async () => {
+    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI], undefined, NOW - 60_000);
+    await storeJob({ ...job, status: 'done', cursor: 2, done: 2, updated: 2, updatedAt: NOW - 30_000, written: writtenOn([VINLAND, BOCCHI]) }, items);
     reopen();
     await showList([FRIEREN, DANDADAN]);
     const notice = watching.notice.get();
     expect(notice?.feedback).toMatchObject({ tone: 'success', text: '2 séries mises en pause' });
-    expect(notice?.undo).not.toBeNull();
     notice?.undo?.();
-    expect(lastCall('SET_LIST_STATUS').payload).toEqual({ mediaId: VINLAND.mediaId, malId: VINLAND.malId, status: 'CURRENT', onlyFrom: 'PAUSED', services: ['anilist'], coverUrl: null });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
     await settle();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: BOCCHI.mediaId, status: 'CURRENT', onlyFrom: 'PAUSED' });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Bocchi the Rock!', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(shownTitles()).toEqual(expect.arrayContaining(['Vinland Saga', 'Bocchi the Rock!']));
-    // Jeu d'annulation consommé : une autre réouverture ne le propose plus
-    reopen();
-    await showList([FRIEREN, DANDADAN]);
-    expect(watching.notice.get()).toBeNull();
+    expect(calls('UNDO_DORMANT_JOB')).toHaveLength(1);
   });
 
-  it('rouvert trop tard, ou après un changement de compte : rien n’est proposé', async () => {
-    await pauseTwoOfThree();
-    reopen(NOW + 10 * 60_000);
+  it('rouvert trop tard, après un changement de compte, ou sur l’autre liste : rien n’est proposé', async () => {
+    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI], undefined, NOW - 10 * 60_000);
+    const done: DormantJob = { ...job, status: 'done', cursor: 2, done: 2, updated: 2, updatedAt: NOW - 5 * 60_000, written: writtenOn([VINLAND, BOCCHI]) };
+    await storeJob(done, items);
+    reopen();
     await showList([FRIEREN, DANDADAN]);
     expect(watching.notice.get()).toBeNull();
 
-    reopen();
-    await pauseTwoOfThree();
+    await storeJob({ ...done, updatedAt: NOW }, items);
     // Déconnexion puis reconnexion (génération de session incrémentée)
     await chrome.storage.local.set({ [STORAGE_KEYS.sessionEpoch]: { anilist: 1 } });
     reopen();
     await showList([FRIEREN, DANDADAN]);
     expect(watching.notice.get()).toBeNull();
-  });
 
-  it('compte changé pendant le lot (ni « Annuler » ni « Réessayer ») : rien n’est proposé à la réouverture', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    void ctl.pauseAllDormant();
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    accounts.mal.set({ ...LOGGED_OUT, expired: true });
-    lastCall('SET_LIST_STATUS').resolve(outcome('Bocchi the Rock!', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(watching.notice.get()?.undo).toBeNull();
-    await settle();
+    await chrome.storage.local.remove(STORAGE_KEYS.sessionEpoch);
+    await storeJob({ ...done, updatedAt: NOW, service: 'mal' }, items);
     reopen();
     await showList([FRIEREN, DANDADAN]);
     expect(watching.notice.get()).toBeNull();
   });
 
-  it('bandeau disparu (délai écoulé) : plus rien à proposer à la réouverture', async () => {
-    await showList([FRIEREN, VINLAND]);
-    void ctl.pauseDormant(FRIEREN);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Frieren', [{ service: 'anilist', outcome: updated }]));
-    await settle();
+  it('bandeau du bilan disparu (délai écoulé) : bilan retiré du stockage, plus rien à proposer à la réouverture', async () => {
+    const { job, items } = jobOf('PAUSED', [VINLAND, BOCCHI]);
+    await storeJob({ ...job, status: 'done', cursor: 2, done: 2, updated: 2, written: writtenOn([VINLAND, BOCCHI]) }, items);
+    reopen();
+    await showList([FRIEREN, DANDADAN]);
+    expect(watching.notice.get()?.undo).not.toBeNull();
     vi.advanceTimersByTime(60_000);
     await settle();
+    expect((await chrome.storage.local.get(DORMANT_JOB_KEY))[DORMANT_JOB_KEY]).toBeUndefined();
     reopen();
-    await showList([VINLAND]);
+    await showList([FRIEREN, DANDADAN]);
     expect(watching.notice.get()).toBeNull();
   });
 });
 
-describe('createDormantController : lots en parallèle et annulation (suivis de la revue)', () => {
-  it('nouveau lot pendant l’« Annuler » d’un lot interrompu : jamais deux séries à moins du rythme', async () => {
-    popupTimeouts.dormantPaceMs = PACE_MS;
-    const five = Array.from({ length: 5 }, (_, i) => entry(400_000 + i, `Série ${i + 1}`, 90 - i));
-    await showList(five);
-    void ctl.pauseAllDormant();
-    let sent = 0;
-    // Deux séries écrites, la troisième à la limite de débit : arrêt, deux jamais envoyées
-    await answerAll(
-      () => ctl.store.get().bulk === false,
-      () => (++sent < 3 ? outcome('Série', [{ service: 'anilist', outcome: updated }]) : outcome('Série', [{ service: 'anilist', outcome: { status: 'error', message: 'Trop de requêtes', code: 'RATE_LIMITED' } }])),
-    );
-    expect(watching.notice.get()?.undo).not.toBeNull();
-    const before = calls('SET_LIST_STATUS').length;
-    // « Tout mettre en pause » des trois restantes, puis « Annuler » des deux premières dans le délai du bandeau
-    let finished = 0;
-    void ctl.pauseAllDormant().then(() => (finished += 1));
-    void ctl.undoDormant().then(() => (finished += 1));
-    await answerAll(() => finished === 2);
-    const starts = calls('SET_LIST_STATUS').slice(before).map((c) => c.at);
-    expect(starts).toHaveLength(5);
-    for (let i = 1; i < starts.length; i++) expect((starts[i] ?? 0) - (starts[i - 1] ?? 0)).toBeGreaterThanOrEqual(PACE_MS);
-  });
-
-  it('« Annuler » saute une série en cours d’écriture, sans libérer sa marque d’occupation', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI]);
-    void ctl.pauseAllDormant();
-    for (const title of ['Vinland Saga', 'Bocchi the Rock!', 'Frieren']) {
-      lastCall('SET_LIST_STATUS').resolve(outcome(title, [{ service: 'anilist', outcome: updated }]));
-      await settle();
-    }
-    // Frieren de nouveau en cours d'écriture (abandon envoyé entre-temps)
-    void ctl.dropDormant(FRIEREN);
-    const drop = lastCall('SET_LIST_STATUS');
-    void ctl.undoDormant();
-    await answerAll(() => !ctl.store.get().bulk, undefined, [drop]);
-    const undone = calls('SET_LIST_STATUS').filter((c) => c !== drop && (c.payload as { status: string }).status === 'CURRENT');
-    expect(undone.map((c) => (c.payload as { mediaId: number }).mediaId)).toEqual([VINLAND.mediaId, BOCCHI.mediaId]);
-    expect(ctl.store.get().busy.has(`${FRIEREN.mediaId}:${FRIEREN.malId}`)).toBe(true);
-  });
-
-  it('« Annuler » écrit aussi une série « gardée » pendant l’annulation (la marque ne vaut que pour une pause)', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI, DANDADAN]);
-    void ctl.pauseAllDormant();
-    for (const title of ['Vinland Saga', 'Bocchi the Rock!', 'Frieren']) {
-      lastCall('SET_LIST_STATUS').resolve(outcome(title, [{ service: 'anilist', outcome: updated }]));
-      await settle();
-    }
-    void ctl.undoDormant();
-    await ctl.keepDormant(BOCCHI);
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(lastCall('SET_LIST_STATUS').payload).toMatchObject({ mediaId: BOCCHI.mediaId, status: 'CURRENT', onlyFrom: 'PAUSED' });
-  });
-
+describe('createDormantController : « Réessayer » en cours', () => {
   it('« Réessayer » en cours : l’« Annuler » de l’essai précédent n’envoie rien (guard)', async () => {
     await showList([FRIEREN, VINLAND]);
     void ctl.pauseDormant(FRIEREN);
@@ -767,12 +650,4 @@ describe('createDormantController : lots en parallèle et annulation (suivis de 
     expect(calls('SET_LIST_STATUS')).toHaveLength(sent);
   });
 
-  it('contrôleur libéré pendant un lot : la suite n’est pas envoyée', async () => {
-    await showList([FRIEREN, VINLAND, BOCCHI]);
-    void ctl.pauseAllDormant();
-    ctl.dispose();
-    lastCall('SET_LIST_STATUS').resolve(outcome('Vinland Saga', [{ service: 'anilist', outcome: updated }]));
-    await settle();
-    expect(calls('SET_LIST_STATUS')).toHaveLength(1);
-  });
 });

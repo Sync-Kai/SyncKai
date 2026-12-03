@@ -2,12 +2,16 @@
 // hors de la série « Reprendre ». Pause et abandon écrits série par série sur les seuls services où l'entrée est encore
 // « en cours » (`onlyFrom: 'CURRENT'`, relue par le service worker juste avant l'écriture), « Annuler » sur les seuls
 // services réellement écrits, « Garder » mémorisé par service (browser/storage/dormant-keep.ts). Résultats dans le
-// bandeau de l'écran, partagé avec la liste ; écritures à annuler gardées brièvement (browser/storage/dormant-undo.ts).
+// bandeau de l'écran, partagé avec la liste. « Tout mettre en pause » et son « Annuler » tournent dans le service worker
+// (POP-05, background/dormant-job.ts) : le popup les lance par un message et n'en lit que la tâche (browser/storage/dormant-job.ts).
 import { formatList, t, tp } from '../../i18n';
 import { createLogger } from '../../browser/logger';
 import { keepDormant as storeKeepMark, readKeepMarks } from '../../browser/storage/dormant-keep';
-import { clearDormantUndo, readDormantUndo, saveDormantUndo } from '../../browser/storage/dormant-undo';
+import { dismissDormantJob, readDormantJob, readDormantJobItems, watchDormantJob } from '../../browser/storage/dormant-job';
+import { getOpenSessions } from '../../browser/storage/sessions';
 import { dormantEntries, dormantKey, keepMarkOf, type KeepMark } from '../../shared/dormant';
+import { DORMANT_RESULT_TTL_MS, notDone as unprocessed, type DormantJob, type DormantJobItem, type DormantJobResult } from '../../shared/dormant-job';
+import { sameSessions } from '../../shared/session-epochs';
 import type { DormantAfterDays } from '../../shared/settings';
 import type { SyncOutcome } from '../../shared/sync.types';
 import { TRACKER_IDS, TRACKER_LABELS, type TrackerId } from '../../shared/tracker.types';
@@ -17,7 +21,6 @@ import type { WatchingEntry } from '../../shared/watching.types';
 import { createStore, withMember, type AccountState, type InlineFeedback, type ReadonlyStore, type Store } from '../../ui/state';
 import { callWorker, outcomeFailure } from '../../ui/worker-call';
 import type { WatchingState } from '../state';
-import { popupTimeouts } from '../timeouts';
 import type { NoticeBanner, WatchingNotice } from './notice';
 
 const log = createLogger('popup');
@@ -32,9 +35,12 @@ export interface DormantState {
   thresholdDays: DormantAfterDays;
   /** Séries (entryKey) dont une écriture est en cours ou attend son tour dans un lot */
   busy: ReadonlySet<string>;
-  /** « Tout mettre en pause », son « Réessayer » ou « Annuler » en cours : tout le groupe attend */
+  /** Lot du service worker en cours (« Tout mettre en pause », son « Réessayer » ou « Annuler ») : tout le groupe attend */
   bulk: boolean;
-  /** « Tout mettre en pause » en cours : séries traitées sur le total (« Réessayer », « Annuler » : sur le bandeau) ; null sinon */
+  /**
+   * « Tout mettre en pause » en cours : séries traitées sur le total, lues dans la tâche (aussi popup rouvert pendant le
+   * lot) ; « Réessayer », « Annuler » lancés du bandeau : sur le bandeau ; null sinon
+   */
   progress: { done: number; total: number } | null;
 }
 
@@ -85,11 +91,11 @@ export interface DormantController {
   dropDormant(entry: WatchingEntry): Promise<void>;
   /** « Garder » : marque enregistrée, la série quitte le groupe pour un seuil */
   keepDormant(entry: WatchingEntry): Promise<void>;
-  /** « Tout mettre en pause », après la confirmation : une écriture par série, résultat regroupé */
+  /** « Tout mettre en pause », après la confirmation : lot du service worker, résolu à son bilan (popup encore ouvert) */
   pauseAllDormant(): Promise<void>;
   /**
-   * « Annuler » du bandeau : CURRENT sur les seuls services écrits, `onlyFrom` = le statut écrit ; renvoie les séries
-   * (entryKey) remises en cours sur le service affiché (focus de l'hôte)
+   * « Annuler » du bandeau : CURRENT sur les seuls services écrits, `onlyFrom` = le statut écrit (lot : tâche inverse du
+   * service worker) ; renvoie les séries (entryKey) remises en cours sur le service affiché (focus de l'hôte)
    */
   undoDormant(): Promise<string[]>;
   dispose(): void;
@@ -135,16 +141,23 @@ export function dormantFeedback(results: readonly DormantResult[], undo = false,
     if (message !== null) details.push(results.length + notDone.length > 1 ? `${entry.title} · ${message}` : message);
   }
   failed.push(...notDone);
-  const done = doneText(written, undo);
+  return { feedback: feedbackOf(doneText(written, undo), failed, whole, details.join('\n')), written, failed };
+}
+
+/** Bandeau d'un lot : `done` (texte des écritures, null sans écriture), séries en échec dont `whole` en entier */
+function feedbackOf(done: string | null, failed: readonly { services?: TrackerId[] }[], whole: number, detail: string): InlineFeedback {
   const failedServices = [...new Set(failed.flatMap((item) => item.services ?? []))].map((service) => TRACKER_LABELS[service]);
-  const detail = details.join('\n');
-  let feedback: InlineFeedback;
-  if (done === null) feedback = failed.length > 0 ? { tone: 'error', text: t('inline.updateFailed'), detail } : { tone: 'info', text: t('inline.nothingChanged'), detail: t('inline.nothingChanged') };
+  if (done === null) return failed.length > 0 ? { tone: 'error', text: t('inline.updateFailed'), detail } : { tone: 'info', text: t('inline.nothingChanged'), detail: t('inline.nothingChanged') };
   // Série refusée en entier ou jamais envoyée : le nombre de séries en échec, jamais le seul « N séries mises en pause »
-  else if (whole > 0) feedback = { tone: 'warning', text: tp('watching.dormant.partial', failed.length, { text: done }), detail };
-  else if (failed.length > 0) feedback = { tone: 'warning', text: failedServices.length > 0 ? t('inline.partial', { text: done, services: formatList(failedServices) }) : done, detail };
-  else feedback = { tone: 'success', text: done, detail: done };
-  return { feedback, written, failed };
+  if (whole > 0) return { tone: 'warning', text: tp('watching.dormant.partial', failed.length, { text: done }), detail };
+  if (failed.length > 0) return { tone: 'warning', text: failedServices.length > 0 ? t('inline.partial', { text: done, services: formatList(failedServices) }) : done, detail };
+  return { tone: 'success', text: done, detail: done };
+}
+
+/** Bandeau du bilan d'un lot du service worker ; `failed` : séries en échec et jamais traitées */
+function jobFeedback(job: DormantJob, failed: readonly DormantJobItem[]): InlineFeedback {
+  const written = job.written.map(({ entry, services }): DormantWrite => ({ entry, status: 'PAUSED', services }));
+  return feedbackOf(doneText(written, job.kind === 'CURRENT'), failed, failed.filter((item) => item.services === undefined).length, job.messages.join('\n'));
 }
 
 /** « Frieren mise en pause », « 3 séries mises en pause » (`undo` : « remise(s) en cours ») ; null sans écriture */
@@ -166,24 +179,6 @@ function mergeWrites(previous: readonly DormantWrite[], next: readonly DormantWr
   return [...merged.values()];
 }
 
-/** Rythme des lots : un tour au plus toutes les `dormantPaceMs`, commun aux lots en parallèle (« Annuler » pendant un nouveau lot) */
-interface Pacer {
-  /** null : à toi (le tour suivant attend le rythme) ; sinon attendre la promesse puis redemander */
-  turn(): Promise<void> | null;
-}
-
-function createPacer(): Pacer {
-  let gate: Promise<void> | null = null;
-  return {
-    turn() {
-      if (gate) return gate;
-      const pace = popupTimeouts.dormantPaceMs;
-      if (pace > 0) gate = new Promise<void>((resolve) => setTimeout(() => ((gate = null), resolve()), pace));
-      return null;
-    },
-  };
-}
-
 /** Ce que les écritures d'un lot lisent du contrôleur */
 interface WriteContext {
   setBusy(items: readonly DormantItem[], busy: boolean): void;
@@ -191,7 +186,6 @@ interface WriteContext {
   /** Date de la marque « Garder » de la série sur le service affiché, null sans marque */
   keptAt(entry: WatchingEntry): number | null;
   disposed(): boolean;
-  pacer: Pacer;
   now(): number;
 }
 
@@ -200,14 +194,12 @@ interface WriteSteps {
   onlyFrom(item: DormantItem): 'CURRENT' | DormantStatus;
   /** Séries traitées, 0 au départ */
   onDone?: (done: number) => void;
-  /** Après chaque réponse : résultats jusque-là (jeu d'annulation gardé, POP-05) */
-  onResult?: (results: readonly DormantResult[]) => void;
 }
 
 /**
- * Une écriture par série, à la suite (jamais en parallèle : verrou des entrées et limite de débit du service worker), et
- * dans un lot une série par tour du rythme (`Pacer`). Tout le lot est occupé dès le départ, chaque série libérée après son
- * tour ; une série gardée pendant une pause n'est pas écrite (le dernier choix l'emporte ; « Annuler » l'écrit). Arrêt à
+ * Une écriture par série, à la suite (jamais en parallèle : verrou des entrées et limite de débit du service worker). Tout
+ * le lot est occupé dès le départ, chaque série libérée après son tour ; une série gardée pendant une pause n'est pas
+ * écrite (le dernier choix l'emporte ; « Annuler » l'écrit). Arrêt à
  * la première limite de débit (`rest` : séries non envoyées, reprises par « Réessayer »), dès qu'un compte change entre
  * deux séries (`sessionChanged` : la suite écrirait sur une autre session, comme « Annuler », retiré) et quand le
  * contrôleur est libéré
@@ -224,7 +216,6 @@ async function writeAll(ctx: WriteContext, items: readonly DormantItem[], steps:
   ctx.setBusy(items, true);
   steps.onDone?.(0);
   for (const [index, item] of items.entries()) {
-    if (items.length > 1) for (let wait = ctx.pacer.turn(); wait; wait = ctx.pacer.turn()) await wait;
     if (ctx.disposed() || ctx.sessionsKey() !== sessions) return finish(items.slice(index), ctx.sessionsKey() !== sessions);
     const { entry } = item;
     const status = steps.status(item);
@@ -235,7 +226,6 @@ async function writeAll(ctx: WriteContext, items: readonly DormantItem[], steps:
     steps.onDone?.(index + 1);
     if (outcome === null) continue;
     results.push({ item, outcome });
-    steps.onResult?.(results);
     if (rateLimited(outcome)) return finish(items.slice(index + 1), ctx.sessionsKey() !== sessions);
   }
   return finish([], ctx.sessionsKey() !== sessions);
@@ -266,31 +256,6 @@ function leftShownList(shown: WatchingState, outcome: SyncOutcome): boolean {
   if (outcome.status !== 'synced' || shown.status !== 'ready') return false;
   const result = outcome.results.find((r) => r.service === shown.service)?.outcome;
   return result?.status === 'updated' || result?.status === 'up-to-date' || (result?.status === 'skipped' && result.code === 'not-in-list');
-}
-
-/**
- * Jeu d'annulation gardé dans storage.session (POP-05) : `keep(id, writes)` le remplace par les écritures du lot `id`
- * (liste affichée), ou le retire (`writes` vide) s'il vient de ce lot ou d'un lot plus ancien (jamais celui d'un lot plus
- * récent, encore en cours) ; écritures dans l'ordre des appels
- */
-function createUndoKeeper(watching: ReadonlyStore<WatchingState>, now: () => number): (id: number, writes: readonly DormantWrite[]) => void {
-  /** Lot dont les écritures sont gardées (0 : aucun) */
-  let savedRun = 0;
-  let saving = Promise.resolve();
-  const queue = (op: () => Promise<void>): void => {
-    saving = saving.then(op).catch((error: unknown) => log.warn('Annulation non gardée :', error));
-  };
-  return (id, writes) => {
-    const shown = watching.get();
-    if (writes.length > 0 && shown.status === 'ready') {
-      savedRun = id;
-      const copy = [...writes];
-      queue(() => saveDormantUndo({ service: shown.service, writes: copy }, now()));
-    } else if (writes.length === 0 && savedRun !== 0 && savedRun <= id) {
-      savedRun = 0;
-      queue(clearDormantUndo);
-    }
-  };
 }
 
 /**
@@ -325,9 +290,8 @@ export function createDormantController(deps: DormantControllerDeps): DormantCon
   const unsubscribers: (() => void)[] = [];
   /** Marques « Garder » du service affiché ; null tant qu'elles ne sont pas lues (aucun groupe en attendant) */
   let marks: { service: TrackerId; marks: Record<string, KeepMark> } | null = null;
-  /** Écritures que « Annuler » rétablit, tant que leur bandeau est affiché, et le lot qui les a faites */
+  /** Écritures (pause ou abandon d'une série) que « Annuler » rétablit, tant que leur bandeau est affiché */
   let undoable: DormantWrite[] = [];
-  let undoRun = 0;
   /** Bandeau qui porte ce « Annuler » (un autre bandeau l'efface) et service affiché lors des écritures */
   let undoNotice: WatchingNotice | null = null;
   let undoService: TrackerId | null = null;
@@ -366,12 +330,6 @@ export function createDormantController(deps: DormantControllerDeps): DormantCon
   const patch = (next: Partial<DormantState>): void => store.set({ ...store.get(), ...next });
   /** Séries marquées occupées, ou libérées */
   const setBusy = (items: readonly DormantItem[], busy: boolean): void => patch({ busy: items.reduce((set, { entry }) => withMember(set, entryKey(entry), busy), store.get().busy) });
-  /** Lots en cours : le groupe attend tant qu'il en reste un (une pause seule finie pendant un lot ne le libère pas) */
-  let bulkRuns = 0;
-  const bulkRun = (delta: 1 | -1, next: Partial<DormantState> = {}): void => {
-    bulkRuns += delta;
-    patch({ ...next, bulk: bulkRuns > 0 });
-  };
 
   const sessionOf = (service: TrackerId): string => accountSession(deps.accounts, service);
   const sessionsKey = (): string => TRACKER_IDS.map(sessionOf).join('|');
@@ -381,82 +339,157 @@ export function createDormantController(deps: DormantControllerDeps): DormantCon
     sessionsKey,
     keptAt: (entry) => keptAt(marks, watching.store.get(), entry),
     disposed: () => disposed,
-    pacer: createPacer(),
     now,
   };
 
-  /** Lots numérotés (jeu d'annulation gardé) */
-  let runs = 0;
-  const keepUndo = createUndoKeeper(watching.store, now);
-
-  /** Banderole avec « Annuler » (écritures de ce lot et des lots qu'il réessaie) et « Réessayer » (séries en échec) */
-  function showResult(feedback: InlineFeedback, written: DormantWrite[], failed: DormantItem[], id: number): void {
+  /** Banderole avec « Annuler » (écritures de cette série et de l'essai qu'elle réessaie) et « Réessayer » (services en échec) */
+  function showResult(feedback: InlineFeedback, written: DormantWrite[], failed: DormantItem[]): void {
     const undo = written.length > 0 ? (deps.onUndo ?? (() => void controller.undoDormant())) : null;
     const retry = failed.length > 0 ? () => void run(failed, written) : null;
     watching.banner.show(feedback, { undo, retry });
     // Après l'affichage : l'abonnement au bandeau oublie les écritures d'un bandeau remplacé
     undoNotice = watching.banner.store.get();
-    setUndoable(written, id);
+    undoable = written;
     const shown = watching.store.get();
     undoService = shown.status === 'ready' ? shown.service : null;
   }
 
-  /** « Annuler » du lot `id`, aussi dans storage.session ; `writes` vide : aucun (celui affiché et ceux d'avant retirés) */
-  function setUndoable(writes: DormantWrite[], id = undoRun): void {
-    keepUndo(writes.length === 0 ? Math.max(undoRun, id) : id, writes);
-    undoable = writes;
-    undoRun = id;
-  }
-
   /** Sessions ou liste affichée changées : « Annuler » écrirait ailleurs que là où la pause a été faite */
   function dropUndo(): void {
-    if (undoable.length === 0) return;
-    setUndoable([]);
+    if (undoable.length === 0 && !jobUndo) return;
+    undoable = [];
+    jobUndo = false;
     watching.banner.dropUndo();
   }
 
-  /** Popup rouvert peu après un lot (fermé pendant, ou pendant son bandeau) : son « Annuler » est encore proposé */
-  let saved: { service: TrackerId; writes: DormantWrite[] } | null = null;
-  function offerSaved(): void {
-    const shown = watching.store.get();
-    if (saved === null || shown.status !== 'ready' || shown.service !== saved.service) return;
-    const text = doneText(saved.writes) ?? '';
-    const { writes } = saved;
-    saved = null;
-    showResult({ tone: 'success', text, detail: text }, writes, [], ++runs);
-  }
-
   /**
-   * Pause / abandon d'une ou plusieurs séries ; `previous` : écritures d'un essai précédent, donné par « Réessayer » (son
-   * bandeau reste pendant l'essai, ses boutons inactifs : jamais « Annuler » en même temps)
+   * Pause / abandon d'une série ; `previous` : écritures d'un essai précédent, donné par « Réessayer » (son bandeau reste
+   * pendant l'essai, ses boutons inactifs : jamais « Annuler » en même temps)
    */
   async function run(items: readonly DormantItem[], previous?: readonly DormantWrite[]): Promise<void> {
     let pending = items.filter((item) => !store.get().busy.has(entryKey(item.entry)));
     if (pending.length === 0) return;
-    const id = ++runs;
-    const bulk = items.length > 1;
-    if (bulk) bulkRun(1);
-    // Pause, abandon ou lot décidés sur une liste pas encore relue (cache), ou dont la relecture a échoué (POP-03)
+    // Pause ou abandon décidés sur une liste pas encore relue (cache), ou dont la relecture a échoué (POP-03)
     const shown = watching.store.get();
     if (previous === undefined && shown.status === 'ready' && (shown.refreshing || shown.error !== null)) pending = await stillDormant(ctx, watching, () => store.get().entries, pending);
     // « Réessayer » : l'« Annuler » de l'essai précédent revient avec le résultat (écritures réunies)
-    if (previous !== undefined) setUndoable([]);
-    if (pending.length === 0) {
-      if (bulk) bulkRun(-1);
-      return;
-    }
-    // Progression sur le bouton qui a lancé l'écriture : « Réessayer » du bandeau, sinon « Tout mettre en pause »
-    const onDone = previous ? watching.banner.track('retry', pending.length) : bulk ? (done: number) => patch({ progress: { done, total: pending.length } }) : undefined;
-    // Popup fermé pendant le lot : les séries déjà écrites restent à annuler à la réouverture (POP-05)
-    const onResult = (results: readonly DormantResult[]): void => keepUndo(id, mergeWrites(previous ?? [], dormantFeedback(results).written));
-    const { results, rest, sessionChanged } = await writeAll(ctx, pending, { status: (item) => item.status, onlyFrom: () => 'CURRENT', onDone, onResult });
-    if (bulk) bulkRun(-1, { progress: null });
+    if (previous !== undefined) undoable = [];
+    if (pending.length === 0) return;
+    // Progression sur le « Réessayer » du bandeau qui a lancé l'écriture
+    const onDone = previous ? watching.banner.track('retry', pending.length) : undefined;
+    const { results, rest, sessionChanged } = await writeAll(ctx, pending, { status: (item) => item.status, onlyFrom: () => 'CURRENT', onDone });
     patchList(watching.store, new Set(results.filter((r) => leftShownList(watching.store.get(), r.outcome)).map((r) => entryKey(r.item.entry))));
     const { feedback, written, failed } = dormantFeedback(results, false, rest);
-    // Compte changé pendant le lot : ni « Annuler » ni « Réessayer » (ils écriraient sur l'autre session)
-    if (sessionChanged) showResult(feedback, [], [], id);
-    else showResult(feedback, mergeWrites(previous ?? [], written), failed, id);
+    // Compte changé pendant l'écriture : ni « Annuler » ni « Réessayer » (ils écriraient sur l'autre session)
+    if (sessionChanged) showResult(feedback, [], []);
+    else showResult(feedback, mergeWrites(previous ?? [], written), failed);
     watching.scheduleRevalidation();
+  }
+
+  // ─── Lot du service worker (« Tout mettre en pause », son « Annuler » et son « Réessayer ») ───
+
+  /** Dernière tâche lue (stockage ou réponse du service worker) */
+  let job: DormantJob | null = null;
+  /** Lot dont le bilan a été affiché (ou écarté) dans ce popup, et les séries qu'il a remises sur la liste affichée */
+  let settled: { startedAt: number; keys: string[] } | null = null;
+  /** Lot lancé depuis le bandeau : sa progression sur le bouton (« Annuler », « Réessayer ») ; `startedAt` connu à la réponse */
+  let tracking: { startedAt: number | null; update: (done: number) => void } | null = null;
+  /** Bandeau qui porte le bilan du lot : masqué ou remplacé, le bilan est retiré du stockage (son « Annuler » avec) */
+  let jobNotice: { notice: WatchingNotice | null; startedAt: number } | null = null;
+  /** « Annuler » du bandeau affiché vise le lot (UNDO_DORMANT_JOB), et ses séries écrites */
+  let jobUndo = false;
+  let jobUndoCount = 0;
+  /** Fin attendue d'un lot lancé d'ici (pauseAllDormant, undoDormant : focus de l'hôte) */
+  const waiters = new Map<number, (keys: string[]) => void>();
+
+  function waitEnd(startedAt: number): Promise<string[]> {
+    if (settled?.startedAt === startedAt) return Promise.resolve(settled.keys);
+    return new Promise((resolve) => waiters.set(startedAt, resolve));
+  }
+
+  function settle(startedAt: number, keys: string[]): void {
+    settled = { startedAt, keys };
+    waiters.get(startedAt)?.(keys);
+    waiters.delete(startedAt);
+  }
+
+  /** Tâche lue : « n / N » pendant le lot, bilan à la fin (une fois) */
+  function onJob(next: DormantJob | null): void {
+    const live = job !== null && next !== null && job.startedAt === next.startedAt && job.status === 'running';
+    job = next;
+    if (next === null) return void patch({ bulk: false, progress: null });
+    if (next.status === 'running') {
+      if (tracking !== null && (tracking.startedAt === null || tracking.startedAt === next.startedAt)) {
+        tracking.startedAt = next.startedAt;
+        tracking.update(next.done);
+        return void patch({ bulk: true, progress: null });
+      }
+      return void patch({ bulk: true, progress: next.kind === 'PAUSED' ? { done: next.done, total: next.total } : null });
+    }
+    patch({ bulk: false, progress: null });
+    void showJobResult(next, live);
+  }
+
+  /**
+   * Bilan d'un lot terminé, sur la liste du service où il a été lancé : à sa fin (popup ouvert), ou à la réouverture dans
+   * DORMANT_RESULT_TTL_MS sous les mêmes sessions ; sinon retiré du stockage
+   */
+  async function showJobResult(done: DormantJob, live: boolean): Promise<void> {
+    if (settled?.startedAt === done.startedAt) return;
+    const shown = watching.store.get();
+    if (now() - done.updatedAt > DORMANT_RESULT_TTL_MS) {
+      settle(done.startedAt, []);
+      return dismissDormantJob(done.startedAt);
+    }
+    // Liste pas encore affichée (offert quand elle l'est), ou celle de l'autre service
+    if (shown.status !== 'ready' || shown.service !== done.service) return;
+    settle(done.startedAt, []);
+    const [sessions, items] = await Promise.all([getOpenSessions(), done.status === 'stopped' ? readDormantJobItems() : Promise.resolve([])]);
+    if (disposed) return;
+    if (!sameSessions(done.epochs, sessions)) return dismissDormantJob(done.startedAt);
+    const onShown = done.written.filter((write) => write.services.includes(done.service));
+    const keys = onShown.map(({ entry }) => entryKey(entry));
+    if (done.kind === 'PAUSED') patchList(watching.store, new Set(keys));
+    // De retour dans la liste du service affiché, active pour un seuil entier (sa fiche vient d'être modifiée)
+    else patchList(watching.store, new Set(), onShown.map(({ entry }) => ({ ...entry, listStatus: 'CURRENT', updatedAt: now() })));
+    const failed = [...done.toRetry, ...unprocessed(done, items)];
+    const undo = done.kind === 'PAUSED' && done.written.length > 0 && !done.sessionChanged;
+    const retry = failed.length > 0 && !done.sessionChanged;
+    tracking = null;
+    watching.banner.show(jobFeedback(done, failed), { undo: undo ? (deps.onUndo ?? (() => void controller.undoDormant())) : null, retry: retry ? () => void fromBanner('RETRY_DORMANT_JOB', 'retry', failed.length) : null });
+    jobNotice = { notice: watching.banner.store.get(), startedAt: done.startedAt };
+    jobUndo = undo;
+    jobUndoCount = done.written.length;
+    undoService = done.service;
+    if (live) watching.scheduleRevalidation();
+    settle(done.startedAt, done.kind === 'CURRENT' ? keys : []);
+  }
+
+  const jobFailure = (message: string): DormantJobResult => ({ ok: false, code: 'API_ERROR', message });
+
+  /** Lot lancé : affiché tout de suite (le stockage suit), résolu à son bilan ; refusé : bandeau d'échec */
+  async function launched(result: DormantJobResult): Promise<string[]> {
+    if (!result.ok) {
+      tracking = null;
+      patch({ bulk: false, progress: null });
+      watching.banner.show({ tone: 'error', text: t('inline.updateFailed'), detail: result.message });
+      return [];
+    }
+    if (tracking !== null) tracking.startedAt = result.data.startedAt;
+    if (job?.startedAt !== result.data.startedAt) onJob(result.data);
+    return waitEnd(result.data.startedAt);
+  }
+
+  /** « Annuler » ou « Réessayer » du bilan : le bandeau reste, ses boutons inactifs, la progression sur le bouton cliqué */
+  function fromBanner(type: 'UNDO_DORMANT_JOB' | 'RETRY_DORMANT_JOB', button: 'undo' | 'retry', total: number): Promise<string[]> {
+    // Avant `track` (qui remplace le bandeau) : le bilan reste dans le stockage, le service worker le relit
+    jobNotice = null;
+    jobUndo = false;
+    const update = watching.banner.track(button, total);
+    update(0);
+    tracking = { startedAt: null, update };
+    patch({ bulk: true });
+    return callWorker(type, null, jobFailure).then(launched);
   }
 
   const controller: DormantController = {
@@ -470,7 +503,8 @@ export function createDormantController(deps: DormantControllerDeps): DormantCon
           syncMarks();
           recompute();
           if (undoService !== null && (shown.status !== 'ready' || shown.service !== undoService)) dropUndo();
-          offerSaved();
+          // Bilan lu avant la liste : proposé dès qu'elle est affichée
+          if (job !== null && job.status !== 'running') void showJobResult(job, false);
         }),
         ...TRACKER_IDS.map((service) =>
           deps.accounts.store(service).subscribe(() => {
@@ -481,26 +515,44 @@ export function createDormantController(deps: DormantControllerDeps): DormantCon
           }),
         ),
         deps.threshold.subscribe(recompute),
-        // « Annuler » disparaît avec son bandeau (délai écoulé, autre retour affiché)
+        // « Annuler » disparaît avec son bandeau (délai écoulé, autre retour affiché) ; le bilan d'un lot est alors retiré
         watching.banner.store.subscribe((notice) => {
-          if (notice !== undoNotice && undoable.length > 0) setUndoable([]);
+          if (notice !== undoNotice && undoable.length > 0) undoable = [];
+          if (jobNotice !== null && notice !== jobNotice.notice) {
+            const { startedAt } = jobNotice;
+            jobNotice = null;
+            jobUndo = false;
+            void dismissDormantJob(startedAt).catch((error: unknown) => log.warn('Bilan du lot non retiré :', error));
+          }
         }),
+        watchDormantJob(onJob),
       );
       syncMarks();
       recompute();
-      readDormantUndo(now()).then(
+      readDormantJob().then(
         (read) => {
-          if (disposed || read === null) return;
-          saved = read;
-          offerSaved();
+          if (!disposed && job === null) onJob(read);
         },
-        (error: unknown) => log.warn('Annulation gardée illisible :', error),
+        (error: unknown) => log.warn('Lot en sommeil illisible :', error),
       );
     },
 
     pauseDormant: (entry) => run([{ entry, status: 'PAUSED' }]),
     dropDormant: (entry) => run([{ entry, status: 'DROPPED' }]),
-    pauseAllDormant: () => run(store.get().entries.map((entry) => ({ entry, status: 'PAUSED' as const }))),
+
+    async pauseAllDormant() {
+      if (store.get().bulk) return;
+      let pending: DormantItem[] = store.get().entries.filter((entry) => !store.get().busy.has(entryKey(entry))).map((entry) => ({ entry, status: 'PAUSED' }));
+      if (pending.length === 0) return;
+      patch({ bulk: true, progress: { done: 0, total: pending.length } });
+      // Lot décidé sur une liste pas encore relue (cache), ou dont la relecture a échoué (POP-03)
+      const shown = watching.store.get();
+      if (shown.status === 'ready' && (shown.refreshing || shown.error !== null)) pending = await stillDormant(ctx, watching, () => store.get().entries, pending);
+      const list = watching.store.get();
+      if (pending.length === 0 || list.status !== 'ready' || disposed) return void patch({ bulk: false, progress: null });
+      patch({ progress: { done: 0, total: pending.length } });
+      await launched(await callWorker('START_DORMANT_JOB', { service: list.service, entries: pending.map(({ entry }) => entry) }, jobFailure));
+    },
 
     async keepDormant(entry) {
       const shown = watching.store.get();
@@ -529,19 +581,18 @@ export function createDormantController(deps: DormantControllerDeps): DormantCon
     },
 
     async undoDormant() {
-      // Série en cours d'écriture (un autre lot) : sautée, sa marque d'occupation reste à ce lot
+      if (jobUndo) return fromBanner('UNDO_DORMANT_JOB', 'undo', jobUndoCount);
+      // Série en cours d'écriture : sautée, sa marque d'occupation reste à cette écriture
       const writes = undoable.filter(({ entry }) => !store.get().busy.has(entryKey(entry)));
       if (undoable.length === 0) return [];
-      setUndoable([]);
+      undoable = [];
       // Bandeau gardé, ses boutons inactifs : progression sur « Annuler », ou sur le « Réessayer » d'un « Annuler » en échec
       const onDone = watching.banner.track(watching.banner.store.get()?.undo ? 'undo' : 'retry', writes.length);
-      bulkRun(1);
       const { results, rest, sessionChanged } = await writeAll(
         ctx,
         writes.map(({ entry, status, services }) => ({ entry, status, services })),
         { status: () => 'CURRENT', onlyFrom: (item) => item.status, onDone },
       );
-      bulkRun(-1);
       // De retour dans la liste du service affiché, active pour un seuil entier (sa fiche vient d'être modifiée)
       const shown = watching.store.get();
       const restored = results.filter(({ outcome }) => outcome.status === 'synced' && shown.status === 'ready' && outcome.results.some((r) => r.service === shown.service && r.outcome.status === 'updated'));
@@ -555,6 +606,8 @@ export function createDormantController(deps: DormantControllerDeps): DormantCon
     dispose() {
       disposed = true;
       for (const unsubscribe of unsubscribers.splice(0)) unsubscribe();
+      for (const resolve of waiters.values()) resolve([]);
+      waiters.clear();
     },
   };
 

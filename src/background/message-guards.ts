@@ -4,6 +4,7 @@
 import { isLocale, type Locale } from '../i18n/locale-codes';
 import { isAgendaPayload } from '../shared/agenda';
 import { isApplyDiffsPayload, isListStatus } from '../shared/compare';
+import { isStartDormantPayload } from '../shared/dormant-job';
 import { isCrImportAnalyzePayload, isCrImportApplyPayload, isCrImportReviewsPayload } from '../shared/cr-import';
 import { isMediaRef, isScore10, type MediaRef, type Score10 } from '../shared/engagement.types';
 import { isEpisodeInfo } from '../shared/episode.types';
@@ -70,6 +71,9 @@ export const MESSAGE_ORIGINS: { [K in MessageType]: MessageOrigin | 'both' } = {
   COMPARE_LISTS: 'extension',
   APPLY_DIFFS: 'extension',
   CANCEL_COMPARE_JOB: 'extension',
+  START_DORMANT_JOB: 'extension',
+  UNDO_DORMANT_JOB: 'extension',
+  RETRY_DORMANT_JOB: 'extension',
   GET_PANEL_MEDIA: 'extension',
   GET_FRANCHISE: 'extension',
   GET_LIST_STATES: 'extension',
@@ -207,6 +211,9 @@ const PAYLOAD_GUARDS: { [K in MessageType]: (payload: unknown) => payload is Mes
   COMPARE_LISTS: isNull,
   APPLY_DIFFS: isApplyDiffsPayload,
   CANCEL_COMPARE_JOB: isNull,
+  START_DORMANT_JOB: isStartDormantPayload,
+  UNDO_DORMANT_JOB: isNull,
+  RETRY_DORMANT_JOB: isNull,
   GET_PANEL_MEDIA: isPanelMediaPayload,
   GET_FRANCHISE: isPanelMediaPayload,
   GET_LIST_STATES: isListStatesPayload,

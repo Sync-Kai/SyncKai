@@ -47,6 +47,8 @@ export const ACCOUNT_STORES: readonly AccountBoundStore[] = [
   { name: 'weekly-syncs', scope: { kind: 'user' }, keys: [STORAGE_KEYS.weeklySyncs] },
   // Marques « Garder » des séries dormantes (la part de chaque service est retirée à sa déconnexion par purgeClosedSessions)
   { name: 'dormant-keep', scope: { kind: 'user' }, keys: [STORAGE_KEYS.watchingKeptDormant] },
+  // « Tout mettre en pause » et son jeu d'annulation : séries des listes du compte, effacés à toute fin de session
+  { name: 'dormant-job', scope: { kind: 'account' }, keys: [STORAGE_KEYS.dormantJob, STORAGE_KEYS.dormantJobItems] },
   // Historique d'activité de l'écran Stats : lié au compte par son identifiant (part d'un autre compte retirée à la
   // lecture de son profil), gardé quand la session expire (jusqu'à 400 jours), effacé à la dernière déconnexion
   { name: 'activity-history', scope: { kind: 'user' }, keys: [STORAGE_KEYS.activityHistory], keepOnExpiry: true },

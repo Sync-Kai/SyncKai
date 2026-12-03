@@ -2268,7 +2268,7 @@ describe('popup › séries en sommeil (bout en bout)', () => {
     expect((await dormantRows(page)).map((row) => row.title)).toEqual(['Solo Leveling', 'Kaiju No. 8']);
   });
 
-  it('« Tout mettre en pause » asks for confirmation (focus on « Non », Échap cancels), then one write per series', async () => {
+  it('« Tout mettre en pause » asks for confirmation (focus on « Non », Échap cancels), then one job of the service worker for the series', async () => {
     const page = await openGroup();
     await click(page, 'dormant-pause-all');
     await page.waitForSelector('[data-inline-confirm]');
@@ -2278,17 +2278,15 @@ describe('popup › séries en sommeil (bout en bout)', () => {
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-inline-confirm]', { hidden: true });
     expect(await focused(page)).toBe('dormant-pause-all');
-    expect(await sent(page, 'SET_LIST_STATUS')).toHaveLength(0);
+    expect(await sent(page, 'START_DORMANT_JOB')).toHaveLength(0);
 
     await click(page, 'dormant-pause-all');
     await click(page, 'confirm-yes-dormant-pause-all');
-    await waitForMessage(page, 'SET_LIST_STATUS', 3);
+    // Un seul message : le service worker écrit les séries une à une (tâche de fond, POP-05), le popup ne lit que la tâche
+    const started = (await waitForMessage(page, 'START_DORMANT_JOB')).payload as { service: string; entries: { mediaId: number }[] };
+    expect({ service: started.service, ids: started.entries.map((e) => e.mediaId) }).toEqual({ service: 'anilist', ids: [154587, 176496, 178754] });
     await page.waitForSelector(sel('watching-undo'));
-    expect((await sent(page, 'SET_LIST_STATUS')).map((m) => m.payload)).toMatchObject([
-      { mediaId: 154587, status: 'PAUSED', onlyFrom: 'CURRENT' },
-      { mediaId: 176496, status: 'PAUSED', onlyFrom: 'CURRENT' },
-      { mediaId: 178754, status: 'PAUSED', onlyFrom: 'CURRENT' },
-    ]);
+    expect(await sent(page, 'SET_LIST_STATUS')).toHaveLength(0);
     expect(await text(page, '[data-watching-notice] span.min-w-0')).toBe('3 séries mises en pause');
     // Plus de série en sommeil : plus de groupe
     expect(await page.$('[data-dormant-group]')).toBeNull();
@@ -2308,7 +2306,7 @@ describe('popup › séries en sommeil (bout en bout)', () => {
     // Lot lancé (une série par seconde), éditeur ouvert dans la liste principale pendant qu'il tourne
     await click(page, 'dormant-pause-all');
     await click(page, 'confirm-yes-dormant-pause-all');
-    await waitForMessage(page, 'SET_LIST_STATUS');
+    await waitForMessage(page, 'START_DORMANT_JOB');
     await click(page, `more-${SPY}`);
     await click(page, `notes-${SPY}`);
     await page.waitForFunction((s: string) => document.activeElement === document.querySelector(s), {}, input);
@@ -2320,7 +2318,7 @@ describe('popup › séries en sommeil (bout en bout)', () => {
 
     // « Annuler » (rythmé aussi), focus rendu à l'éditeur pendant qu'il tourne : jamais tiré vers un titre remis en cours
     await click(page, 'watching-undo');
-    await waitForMessage(page, 'SET_LIST_STATUS', 4);
+    await waitForMessage(page, 'UNDO_DORMANT_JOB');
     await page.focus(input);
     expect(await page.$(`${sel('watching-undo')}[aria-busy="true"]`)).not.toBeNull();
     await noticeSays('3 séries remises en cours');

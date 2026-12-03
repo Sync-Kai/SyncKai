@@ -19,6 +19,7 @@ import { addToList, adjustProgress, handleCommand, setListStatus } from './contr
 import { handleEpisodeCompleted } from './episode-completed';
 import { forgetPageResolutions, resolvePageMedia } from './page-media/page-media';
 import { applyDiffs, cancelCompareJob, compareServiceLists } from './compare/compare';
+import { retryDormantJob, startDormantBulk, undoDormantJob } from './dormant-job';
 import { cancelCrImport, createCrReviews, startCrAnalyze, startCrApply } from './history-import/cr-import';
 import { checkNetflixTitles } from './history-import/netflix-import';
 import { getContentCatalog } from './content-catalog';
@@ -118,6 +119,9 @@ function unexpectedErrors(): { [K in MessageType]: MessageResponse<K> } {
     COMPARE_LISTS: { ok: false, code: 'API_ERROR', message: t('compare.error.unexpected') },
     APPLY_DIFFS: { ok: false, code: 'API_ERROR', message: t('compare.error.unexpected') },
     CANCEL_COMPARE_JOB: { ok: false, code: 'NOT_FOUND', message },
+    START_DORMANT_JOB: { ok: false, code: 'API_ERROR', message },
+    UNDO_DORMANT_JOB: { ok: false, code: 'API_ERROR', message },
+    RETRY_DORMANT_JOB: { ok: false, code: 'API_ERROR', message },
     GET_PANEL_MEDIA: { ok: false, code: 'API_ERROR', message },
     GET_FRANCHISE: { ok: false, message: t('panel.order.error') },
     GET_LIST_STATES: { anilist: null, mal: null },
@@ -188,6 +192,9 @@ const handlers: MessageHandlers = {
   COMPARE_LISTS: () => compareServiceLists(),
   APPLY_DIFFS: (payload) => applyDiffs(payload),
   CANCEL_COMPARE_JOB: () => cancelCompareJob(),
+  START_DORMANT_JOB: (payload) => startDormantBulk(payload),
+  UNDO_DORMANT_JOB: () => undoDormantJob(),
+  RETRY_DORMANT_JOB: () => retryDormantJob(),
   GET_PANEL_MEDIA: ({ mediaId }) => getPanelMedia(mediaId),
   GET_FRANCHISE: ({ mediaId }) => loadFranchise(mediaId),
   GET_LIST_STATES: (payload) => loadListStates(payload),

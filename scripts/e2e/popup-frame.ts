@@ -24,6 +24,9 @@ import { accountDemo, demoChrome, demoFriendsHandler, isAccountDemo, PAGE_INFO, 
 import { installChromeMock } from '../screenshots/mock-chrome';
 import { loadedUiLocaleParam, param } from '../screenshots/params';
 import { popupTimeouts } from '../../src/popup/timeouts';
+import { getOpenSessions } from '../../src/browser/storage/sessions';
+import { DORMANT_JOB_ITEMS_KEY, DORMANT_JOB_KEY, mergeWrites, startDormantJob, type DormantJob, type DormantJobItem, type DormantJobKind, type DormantJobResult, type DormantWrite } from '../../src/shared/dormant-job';
+import { reduceJob } from '../../src/shared/job';
 import { E2E_ADJUST_SLOW_MS, E2E_DORMANT_PACE_MS, E2E_RECO_MOVIE_TITLE, E2E_WATCHING_SLOW_MS, E2E_WATCHING_TIMEOUT_MS, PLANTED_SECRETS, type E2EState } from './protocol';
 
 const SCENARIOS: readonly Scenario[] = ['watching', 'page', 'activity', 'compare', 'settings'];
@@ -39,9 +42,9 @@ const hangWatching = watchingMode === 'hang';
 const slowWatching = watchingMode === 'slow';
 let watchingCalls = 0;
 if (hangWatching || slowWatching) popupTimeouts.watchingMs = E2E_WATCHING_TIMEOUT_MS;
-// « Tout mettre en pause » sans l'attente de 6 s entre deux séries (rythme vérifié par les tests unitaires) ; `pace=slow` :
-// une attente courte, pour agir ailleurs pendant le lot
-popupTimeouts.dormantPaceMs = param('pace') === 'slow' ? E2E_DORMANT_PACE_MS : 0;
+// « Tout mettre en pause » (tâche simulée du service worker) sans l'attente de 6 s entre deux séries (rythme vérifié par les
+// tests unitaires) ; `pace=slow` : une attente courte, pour agir ailleurs pendant le lot
+const dormantPaceMs = param('pace') === 'slow' ? E2E_DORMANT_PACE_MS : 0;
 
 const trace: E2EState = { messages: [], permissionRequests: [], permissionRemovals: [], clipboard: [], openedTabs: [] };
 window.__e2e = trace;
@@ -176,6 +179,39 @@ function setListStatus(payload: unknown): SyncOutcome {
   patchEntry(entry.mediaId, () => null);
   return written(entry.title, entry.progress);
 }
+
+/**
+ * « Tout mettre en pause », son « Annuler » et son « Réessayer » : tâche du service worker simulée (background/dormant-job.ts),
+ * une série par tour du rythme, écrite dans le stockage comme la vraie boucle (le popup ne lit que la tâche)
+ */
+let dormantJob: DormantJob | null = null;
+async function runDormantJob(kind: DormantJobKind, items: readonly DormantJobItem[], service: TrackerId, written: DormantWrite[] = []): Promise<DormantJobResult> {
+  if (items.length === 0 || dormantJob?.status === 'running') return { ok: false, code: 'BUSY', message: 'Lot en cours (e2e)' };
+  const { job, items: list } = startDormantJob(kind, items, service, await getOpenSessions(), Date.now(), written);
+  dormantJob = job;
+  await chrome.storage.local.set({ [DORMANT_JOB_KEY]: job, [DORMANT_JOB_ITEMS_KEY]: list });
+  void (async () => {
+    let current = job;
+    for (const [index, item] of list.entries()) {
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, dormantPaceMs));
+      const { entry } = item;
+      const outcome = setListStatus({ mediaId: entry.mediaId, malId: entry.malId, status: kind, onlyFrom: kind === 'PAUSED' ? 'CURRENT' : 'PAUSED', ...(item.services ? { services: item.services } : {}) });
+      const services = outcome.status === 'synced' ? outcome.results.filter((r) => r.outcome.status === 'updated').map((r) => r.service) : [];
+      const message = outcome.status === 'error' ? `${entry.title} · ${outcome.message}` : undefined;
+      current = {
+        ...reduceJob(current, { type: 'item', outcome: services.length > 0 ? 'updated' : 'failed', message, at: Date.now() }),
+        written: services.length > 0 ? mergeWrites(current.written, [{ entry, services }]) : current.written,
+        toRetry: message ? [...current.toRetry, { entry }] : current.toRetry,
+      };
+      dormantJob = current;
+      await chrome.storage.local.set({ [DORMANT_JOB_KEY]: current });
+    }
+  })();
+  return { ok: true, data: job };
+}
+
+/** Bilan terminé du dernier lot (UNDO_DORMANT_JOB, RETRY_DORMANT_JOB) */
+const finishedDormantJob = (): DormantJob | null => (dormantJob?.status === 'done' ? dormantJob : null);
 
 /** Série d'un payload { media: { mediaId } } (retrait, commentaire) */
 const mediaOf = (payload: unknown): WatchingEntry | undefined => findEntry(isRecord(payload) ? numberField(payload.media, 'mediaId') : null);
@@ -515,6 +551,18 @@ installChromeMock({
     ADJUST_PROGRESS: (payload) =>
       param('adjust') === 'slow' ? new Promise<SyncOutcome>((resolve) => setTimeout(() => resolve(adjustProgress(payload)), E2E_ADJUST_SLOW_MS)) : adjustProgress(payload),
     SET_LIST_STATUS: setListStatus,
+    START_DORMANT_JOB: (payload) =>
+      isRecord(payload) && isTrackerId(payload.service) && Array.isArray(payload.entries)
+        ? runDormantJob('PAUSED', (payload.entries as WatchingEntry[]).map((entry) => ({ entry })), payload.service)
+        : { ok: false, code: 'API_ERROR', message: 'Payload invalide (e2e)' },
+    UNDO_DORMANT_JOB: () => {
+      const done = finishedDormantJob();
+      return done?.kind === 'PAUSED' ? runDormantJob('CURRENT', done.written, done.service) : { ok: false, code: 'NOT_FOUND', message: 'Rien à annuler (e2e)' };
+    },
+    RETRY_DORMANT_JOB: () => {
+      const done = finishedDormantJob();
+      return done ? runDormantJob(done.kind, done.toRetry, done.service, done.written) : { ok: false, code: 'NOT_FOUND', message: 'Rien à reprendre (e2e)' };
+    },
     // Vrai code du service worker (SEC-06) : rapport construit et expurgé sur le stockage semé, jetons compris
     GET_DIAGNOSTICS_REPORT: () => diagnosticsReport(),
     REMOVE_FROM_LIST: removeFromList,

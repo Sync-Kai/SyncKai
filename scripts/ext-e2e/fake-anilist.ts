@@ -48,7 +48,8 @@ export interface AniListEntry {
   updatedAt: number;
 }
 
-export type AniListEntrySeed = Partial<Omit<AniListEntry, 'id' | 'updatedAt'>> & Pick<AniListEntry, 'status' | 'progress'>;
+/** `updatedAt` (secondes) : dernière activité ancienne (séries en sommeil) ; défaut : maintenant */
+export type AniListEntrySeed = Partial<Omit<AniListEntry, 'id'>> & Pick<AniListEntry, 'status' | 'progress'>;
 
 export interface AniListAccountSeed {
   token: string;
@@ -255,7 +256,7 @@ export class FakeAniList {
           .filter(([, entry]) => entry.status === 'CURRENT' || entry.status === 'REPEATING')
           .flatMap(([mediaId, entry]) => {
             const media = this.media.get(mediaId);
-            return media ? [{ progress: entry.progress, updatedAt: entry.updatedAt, media: this.mediaFields(media, null) }] : [];
+            return media ? [{ progress: entry.progress, updatedAt: entry.updatedAt, status: entry.status, media: this.mediaFields(media, null) }] : [];
           });
         return { ok: { MediaListCollection: { lists: [{ entries }] } } };
       }

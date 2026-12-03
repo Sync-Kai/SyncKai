@@ -57,6 +57,10 @@ export const STORAGE_KEYS = {
    * (browser/storage/dormant-keep.ts)
    */
   watchingKeptDormant: 'watching:keptDormant',
+  /** « Tout mettre en pause » des séries en sommeil et son « Annuler » : tâche du service worker (shared/dormant-job.ts) */
+  dormantJob: 'dormant:job',
+  /** Séries de cette tâche, écrites une fois au démarrage (PERF-16) */
+  dormantJobItems: 'dormant:job:items',
   /**
    * Écran Stats : `{ [service]: { accountId, days: { [AAAA-MM-JJ]: [épisodes, minutes] } } }`, ce que SyncKai a
    * synchronisé par jour local sur 400 jours (shared/activity-history.ts), écrit par le service worker
@@ -90,12 +94,6 @@ export const POPUP_SCREEN_KEY = 'popupScreen';
 
 /** Dernière revérification des suites affichées contre les listes, dans chrome.storage.session : `{ at, epochs }` (background/sequels/listed.ts) */
 export const SHOWN_SEQUELS_CHECK_KEY = 'shownSequelsCheck';
-
-/**
- * Jeu d'annulation des séries en sommeil, dans chrome.storage.session : écritures que « Annuler » rétablit, gardées deux
- * minutes et liées aux sessions ouvertes (browser/storage/dormant-undo.ts, POP-05)
- */
-export const DORMANT_UNDO_KEY = 'dormantUndo';
 
 /** Cartes « À noter » et revisionnages refusés (voir engagement-store.ts) */
 export const PENDING_RATINGS_KEY = 'pendingRatings';

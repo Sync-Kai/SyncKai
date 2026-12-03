@@ -672,6 +672,21 @@ describe('setListStatus gardé (séries en sommeil, « Annuler »)', () => {
     expect(anilist.statusSaves).toEqual([]);
   });
 
+  it('« Tout mettre en pause » (tâche du service worker) : progression relue au-delà de celle affichée (vue ailleurs) → rien d’écrit ; sessions du lancement fermées → rien d’écrit', async () => {
+    anilist.entries.set(MEDIA_ID, { status: 'CURRENT', progress: 8 });
+    const resumed = await setListStatus({ mediaId: MEDIA_ID, malId: null, status: 'PAUSED', coverUrl: null, onlyFrom: 'CURRENT', services: ['anilist'] }, { epochs: { anilist: 0, mal: 0 }, maxProgress: 7 });
+    expect(anilist.statusSaves).toEqual([]);
+    expect(resultsOf(resumed)).toEqual([{ service: 'anilist', outcome: { status: 'up-to-date', progress: 8 } }]);
+    // Même progression : écrite
+    await setListStatus({ mediaId: MEDIA_ID, malId: null, status: 'PAUSED', coverUrl: null, onlyFrom: 'CURRENT', services: ['anilist'] }, { epochs: { anilist: 0, mal: 0 }, maxProgress: 8 });
+    expect(anilist.statusSaves).toEqual([{ status: 'PAUSED', progress: 8 }]);
+    // Sessions du lancement du lot remplacées depuis (déconnexion puis connexion)
+    anilist.entries.set(MEDIA_ID, { status: 'CURRENT', progress: 8 });
+    fakes.sessions = { anilist: 1, mal: 0 };
+    await setListStatus({ mediaId: MEDIA_ID, malId: null, status: 'PAUSED', coverUrl: null, onlyFrom: 'CURRENT', services: ['anilist'] }, { epochs: { anilist: 0, mal: 0 } });
+    expect(anilist.statusSaves).toHaveLength(1);
+  });
+
   it('services: [\'anilist\'] : seul AniList est écrit (« Annuler » d’une écriture faite là seulement)', async () => {
     anilist.entries.set(MEDIA_ID, { status: 'PAUSED', progress: 7 });
     mal.entries.set(MAL_ID, { status: 'PAUSED', progress: 7 });

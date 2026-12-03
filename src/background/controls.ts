@@ -120,11 +120,13 @@ export async function adjustProgress(payload: AdjustProgressPayload): Promise<Sy
  * Changement de statut sur UN service (entrée relue sous le verrou de sa fiche, puis règle decideStatusChange) ;
  * `onlyFrom` est comparé à cette relecture, jamais à un statut envoyé par la page
  */
-function statusCommand(fallbackTotal: number | null, status: ListStatusChange, onlyFrom?: ListStatus): EntryCommand {
+function statusCommand(fallbackTotal: number | null, status: ListStatusChange, onlyFrom?: ListStatus, maxProgress?: number): EntryCommand {
   return {
     name: 'changement de statut',
     decide: (current, { tracker, id }) => {
-      const decision = decideStatusChange(current.entry, current.episodes ?? fallbackTotal, status, onlyFrom);
+      // Lot du service worker : épisode vu depuis l'affichage (série reprise ailleurs), plus en sommeil → laissée telle quelle
+      const resumed = maxProgress !== undefined && current.entry !== null && current.entry.progress > maxProgress;
+      const decision = resumed ? ({ action: 'skip', reason: 'other-status' } as const) : decideStatusChange(current.entry, current.episodes ?? fallbackTotal, status, onlyFrom);
       if (decision.action === 'skip') {
         // Statut posé ailleurs (onlyFrom non respecté) : rapporté inchangé, comme un statut déjà en place
         return decision.reason === 'not-in-list'
@@ -204,10 +206,12 @@ async function afterStatusWrite(payload: SetListStatusPayload, results: readonly
  * est dans la liste. N'alimente pas les « dernières synchros » (action manuelle, comme +1 / −1).
  * Après « Terminé », la carte « À noter » est créée (comme « Plus tard ») ; `prompts.rate` le signale au popup.
  * Séries en sommeil et « Annuler » : `onlyFrom` (statut exigé à la relecture) et `services` (services visés seulement).
+ * Lot du service worker (dormant-job.ts) : `epochs` (sessions du lancement : rien n'est écrit sur une session fermée ou
+ * remplacée depuis) et `maxProgress` (progression affichée : une entrée relue plus avancée n'est pas écrite).
  */
-export async function setListStatus(payload: SetListStatusPayload): Promise<SyncOutcome> {
+export async function setListStatus(payload: SetListStatusPayload, guard: { epochs?: SessionEpochs; maxProgress?: number } = {}): Promise<SyncOutcome> {
   try {
-    const epochs = await getOpenSessions();
+    const epochs = guard.epochs ?? (await getOpenSessions());
     const trackers = await getConnectedTrackers(payload.services ?? null);
     if (trackers.length === 0) return { status: 'not-connected' };
 
@@ -215,7 +219,7 @@ export async function setListStatus(payload: SetListStatusPayload): Promise<Sync
     const targets = entryTargets(trackers, payload, catalog);
     if (targets.length === 0) return { status: 'error', message: t('sync.noServiceFollows') };
 
-    const runs = await runOnServices(targets, statusCommand(catalog?.episodes ?? null, payload.status, payload.onlyFrom), epochs);
+    const runs = await runOnServices(targets, statusCommand(catalog?.episodes ?? null, payload.status, payload.onlyFrom, guard.maxProgress), epochs);
     const mediaTitle = seriesTitle(catalog, runs);
     const outcome: SyncOutcome = { status: 'synced', mediaTitle, results: runs.map((r) => r.result) };
     await afterStatusWrite(payload, outcome.results, epochs);
