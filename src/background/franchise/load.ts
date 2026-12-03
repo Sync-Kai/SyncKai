@@ -5,7 +5,7 @@ import { getRecentSyncs } from '../../browser/storage/reviews';
 import { readFranchiseCache, readFranchiseEntry, writeFranchiseCache } from '../../browser/storage/session-cache';
 import { isRecord } from '../../shared/guards';
 import { learnedLinksFor, mergePlatformLinks } from '../../platforms/links';
-import { keepsRecapRoot, mergeRound, MAX_ROUNDS, newFranchiseGraph, restoreStart, type FranchiseGraph, type FranchiseResult, type RawMedia } from '../../shared/franchise';
+import { demoteRecaps, keepsRecapRoot, mergeRound, MAX_ROUNDS, newFranchiseGraph, restoreStart, type FranchiseGraph, type FranchiseResult, type RawMedia } from '../../shared/franchise';
 import { anilistPublicQuery } from '../anilist/client';
 import { buildPlatforms } from '../anilist/watching';
 import { ApiError } from '../errors';
@@ -59,9 +59,9 @@ async function walk(startId: number, read: Set<number>, maxRounds: number): Prom
   let frontier = [startId];
   const links = new Map<number, unknown>();
   for (let round = 0; frontier.length > 0; round += 1) {
-    // Frontière non vide après le dernier tour : graphe partiel
+    // Frontière non vide après le dernier tour : graphe partiel, fermé comme un parcours fini (récapitulatifs aux extras)
     if (round >= maxRounds) {
-      graph = restoreStart({ ...graph, capped: true });
+      graph = restoreStart(demoteRecaps({ ...graph, capped: true }));
       break;
     }
     // Entrées sur le point d'être lues : une demande qui arrive pendant ce tour rejoint le parcours
@@ -74,7 +74,7 @@ async function walk(startId: number, read: Set<number>, maxRounds: number): Prom
     const missing = frontier.filter((id) => !page.some((media) => media.id === id));
     ({ graph, frontier } = mergeRound({ ...graph, expanded: [...graph.expanded, ...missing] }, page));
     if (round === 0) {
-      const shared = await cachedParentGraph(startId, graph);
+      const shared = await cachedFranchiseGraph(startId, graph);
       if (shared) return { graph: shared.value, at: shared.at };
     }
   }
@@ -83,14 +83,19 @@ async function walk(startId: number, read: Set<number>, maxRounds: number): Prom
 }
 
 /**
- * Extra sans chaîne propre (OVA, histoire parallèle : le premier tour a remplacé le départ par son PARENT) dont la franchise
- * complète est en cache et le liste déjà : ce graphe, sans relire la franchise (ORD-04). Un extra à chaîne propre reste parcouru.
+ * Franchise complète en cache qui liste déjà le départ dans ses extras, trouvée par une entrée principale du premier tour :
+ * ce graphe, sans relire la franchise. Deux cas : un extra sans chaîne propre (OVA, histoire parallèle : le premier tour a
+ * remplacé le départ par son PARENT, ORD-04), ou un film de montage relié par PREQUEL / SEQUEL qu'une entrée principale
+ * déclare récapitulatif (extra SUMMARY de ce graphe, ORD-03). Un extra à chaîne propre reste parcouru.
  */
-async function cachedParentGraph(startId: number, graph: FranchiseGraph): Promise<{ at: number; value: FranchiseGraph } | null> {
-  const parent = graph.main[0];
-  if (parent === undefined || graph.main.includes(startId)) return null;
-  const cached = await readFranchiseEntry(parent);
-  return cached && !cached.value.capped && cached.value.extras.some((extra) => extra.id === startId) ? cached : null;
+async function cachedFranchiseGraph(startId: number, graph: FranchiseGraph): Promise<{ at: number; value: FranchiseGraph } | null> {
+  const recap = graph.main.includes(startId);
+  for (const id of graph.main) {
+    if (id === startId) continue;
+    const cached = await readFranchiseEntry(id);
+    if (cached && !cached.value.capped && cached.value.extras.some((extra) => extra.id === startId && (!recap || extra.relation === 'SUMMARY'))) return cached;
+  }
+  return null;
 }
 
 /** Liens appris en naviguant puis historique SyncKai, après ceux d'AniList, sur une copie : le cache et le parcours partagé restent catalogue (ORD-01) */
@@ -109,12 +114,15 @@ async function run(mediaId: number, read: Set<number>, maxRounds: number): Promi
   try {
     const cached = await readFranchiseCache(mediaId);
     if (cached) return { ok: true, graph: cached };
-    const { graph, at } = await walk(mediaId, read, maxRounds);
+    const walked = await walk(mediaId, read, maxRounds);
+    const { at } = walked;
     // Départ absent de la réponse (identifiant qu'AniList ne renvoie plus) : rien à afficher ni à garder (ORD-05)
-    if (!graph.nodes[mediaId]) return { ok: false, message: t('panel.order.error') };
+    if (!walked.graph.nodes[mediaId]) return { ok: false, message: t('panel.order.error') };
+    // `recaps` ne sert que pendant le parcours (et à `keepsRecapRoot`) : ni renvoyé ni gardé en cache
+    const { recaps: _recaps, ...graph } = walked.graph;
     // Graphe complet : valable pour toutes ses entrées principales ; plafonné, parti d'un film de montage gardé en racine
     // (ORD-03) ou graphe en cache d'un autre départ (ORD-04) : pointeur du départ seulement, à la date du graphe (il expire avec lui)
-    await writeFranchiseCache(graph.capped || keepsRecapRoot(graph) || at !== undefined ? [mediaId] : [...new Set([mediaId, ...graph.main])], graph, at);
+    await writeFranchiseCache(graph.capped || keepsRecapRoot(walked.graph) || at !== undefined ? [mediaId] : [...new Set([mediaId, ...graph.main])], graph, at);
     return { ok: true, graph };
   } catch (error: unknown) {
     if (error instanceof ApiError) return { ok: false, message: error.message };

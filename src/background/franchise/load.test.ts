@@ -138,6 +138,43 @@ describe('loadFranchise', () => {
     expect(result.graph.extras).toEqual([{ id: 10, relation: 'SIDE_STORY', from: 1 }]);
   });
 
+  it('plafond de tours atteint : un film de montage déclaré SUMMARY par une entrée principale passe quand même aux extras (ORD-03)', async () => {
+    const node = (id: number, format: string): { id: number; type: string; format: string; duration: number; title: { userPreferred: string } } => ({ id, type: 'ANIME', format, duration: 24, title: { userPreferred: `T${id}` } });
+    const media = (id: number, format: string, edges: { relationType: string; node: ReturnType<typeof node> }[]): RawMedia => ({ ...node(id, format), relations: { edges } });
+    // 1 déclare 2 SUMMARY ; 3 relie 2 par SEQUEL (2 entre dans la chaîne) ; après 2 tours la frontière est [2]
+    serve({ rounds: [[media(1, 'TV', [{ relationType: 'SUMMARY', node: node(2, 'MOVIE') }, { relationType: 'SEQUEL', node: node(3, 'TV') }])], [media(3, 'TV', [{ relationType: 'PREQUEL', node: node(1, 'TV') }, { relationType: 'SEQUEL', node: node(2, 'MOVIE') }])]] });
+    const result = await loadFranchise(1, 2);
+    if (!result.ok) throw new Error('chargement attendu');
+    expect(result.graph.capped).toBe(true);
+    expect(result.graph.main).toEqual([1, 3]);
+    expect(result.graph.extras).toContainEqual({ id: 2, relation: 'SUMMARY', from: 1 });
+  });
+
+  it('le graphe renvoyé et gardé en cache ne porte pas `recaps` (utile pendant le parcours seulement)', async () => {
+    serve(gundam);
+    const result = await loadFranchise(GUNDAM_START);
+    if (!result.ok) throw new Error('chargement attendu');
+    expect(result.graph).not.toHaveProperty('recaps');
+    const record = fake.session.peek(franchiseRecordKey(GUNDAM_START)) as { value: object };
+    expect(record.value).not.toHaveProperty('recaps');
+  });
+
+  it('ORD-03 / ORD-04 : la page d\'un film de montage dont la franchise est en cache coûte une requête au plus', async () => {
+    const ZETA = 85;
+    const GUNDAM_III = 1092;
+    serveAnyStart(gundam);
+    const zeta = await loadFranchise(ZETA);
+    if (!zeta.ok) throw new Error('chargement attendu');
+    expect(zeta.graph.extras).toContainEqual(expect.objectContaining({ id: GUNDAM_III, relation: 'SUMMARY' }));
+    deps.anilistPublicQuery.mockClear();
+    const film = await loadFranchise(GUNDAM_III);
+    expect(deps.anilistPublicQuery.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(film.ok && film.graph.main).toEqual(zeta.graph.main);
+    deps.anilistPublicQuery.mockClear();
+    expect((await loadFranchise(GUNDAM_III)).ok).toBe(true);
+    expect(deps.anilistPublicQuery).not.toHaveBeenCalled();
+  });
+
   it('deux appels simultanés pour des entrées d\'une même franchise : un seul parcours', async () => {
     // Le parcours est retenu avant son troisième tour : les identifiants des deux premiers sont déjà lus
     let release = (): void => undefined;

@@ -173,6 +173,38 @@ describe('récapitulatifs hors de la chaîne principale (ORD-03)', () => {
     expect(graph.extras).toEqual([{ id: 2, relation: 'SUMMARY', from: 3 }]);
     expect(graph.nodes[2]).toBeDefined();
   });
+
+  const walkPages = (pages: Record<number, RawMedia>): FranchiseGraph => {
+    let graph = newFranchiseGraph(1);
+    let frontier = [1];
+    while (frontier.length) {
+      const merged = mergeRound(graph, frontier.map((id) => pages[id]));
+      graph = merged.graph;
+      frontier = merged.frontier;
+    }
+    return graph;
+  };
+
+  it('deux entrées principales qui se déclarent l\'une l\'autre SUMMARY : au plus une quitte la chaîne', () => {
+    const graph = walkPages({
+      1: raw(1, {}, [{ relationType: 'SEQUEL', node: { id: 2 } }]),
+      2: raw(2, { format: 'MOVIE' }, [{ relationType: 'PREQUEL', node: { id: 1 } }, { relationType: 'SEQUEL', node: { id: 3 } }, { relationType: 'SUMMARY', node: { id: 3 } }]),
+      3: raw(3, { format: 'MOVIE' }, [{ relationType: 'PREQUEL', node: { id: 2 } }, { relationType: 'SUMMARY', node: { id: 2 } }]),
+    });
+    expect(graph.main.filter((id) => id === 2 || id === 3).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('un récapitulatif déclaré par une entrée elle-même rétrogradée reste dans la chaîne (pas de `from` périmé)', () => {
+    // 1 déclare 2 SUMMARY (2 part) ; 2 déclare 3 SUMMARY, mais 2 n'est plus principale : 3 reste
+    const graph = walkPages({
+      1: raw(1, {}, [{ relationType: 'SEQUEL', node: { id: 2 } }, { relationType: 'SUMMARY', node: { id: 2 } }]),
+      2: raw(2, { format: 'MOVIE' }, [{ relationType: 'PREQUEL', node: { id: 1 } }, { relationType: 'SEQUEL', node: { id: 3 } }, { relationType: 'SUMMARY', node: { id: 3 } }]),
+      3: raw(3, {}, [{ relationType: 'PREQUEL', node: { id: 2 } }]),
+    });
+    expect(graph.main).toContain(3);
+    expect(graph.main).not.toContain(2);
+    expect(graph.extras).toEqual([{ id: 2, relation: 'SUMMARY', from: 1 }]);
+  });
 });
 
 describe('mergeRound sur des cas synthétiques', () => {

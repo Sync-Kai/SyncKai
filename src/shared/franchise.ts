@@ -186,12 +186,16 @@ export function mergeRound(graph: FranchiseGraph, page: readonly RawMedia[]): { 
 }
 
 /**
- * Fin de parcours : une entrée que la chaîne relie par PREQUEL / SEQUEL mais qu'une entrée principale déclare SUMMARY ou
- * COMPILATION (film de montage) rejoint les extras, hors plafond, et ne compte plus dans « Ensuite » (ORD-03). Jamais la racine.
+ * Fin de parcours (ou plafond de tours) : une entrée que la chaîne relie par PREQUEL / SEQUEL mais qu'une entrée principale
+ * déclare SUMMARY ou COMPILATION (film de montage) rejoint les extras, hors plafond, et ne compte plus dans « Ensuite »
+ * (ORD-03). Jamais la racine. Une déclaration faite par une entrée elle-même déclarée récapitulatif ne compte pas : deux
+ * entrées qui se déclarent l'une l'autre restent dans la chaîne, et un `from` est toujours une entrée principale.
  */
-function demoteRecaps(graph: FranchiseGraph): FranchiseGraph {
+export function demoteRecaps(graph: FranchiseGraph): FranchiseGraph {
   const root = graph.main[0];
-  const demoted = (graph.recaps ?? []).filter((r) => r.id !== root && graph.main.includes(r.id) && graph.main.includes(r.from));
+  const declared = (graph.recaps ?? []).filter((r) => r.id !== root && graph.main.includes(r.id) && graph.main.includes(r.from));
+  const declaredIds = new Set(declared.map((r) => r.id));
+  const demoted = declared.filter((r) => !declaredIds.has(r.from));
   if (demoted.length === 0) return graph;
   const ids = new Set(demoted.map((r) => r.id));
   return {
