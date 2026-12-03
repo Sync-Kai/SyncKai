@@ -26,12 +26,12 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 - **The specs still state the old rules.** The watch-order spec (`docs/superpowers/specs/2026-11-09-watch-order-design.md:47`, `:101`) and the sequel-alerts spec (`docs/superpowers/specs/2026-11-09-sequel-alerts-design.md:143`) predate ORD-03 (a) and TERMS-02 (a).
 
 ## Sequel alerts
-- **Restoring a 2.4.x backup with release alerts off leaves sequel alerts on.** TERMS-02's migration covers the update only.
+- ~~**Restoring a 2.4.x backup with release alerts off leaves sequel alerts on.** TERMS-02's migration covers the update only.~~ Fixed in `889c6ca` (`normalizeSettings` applies the TERMS-02 rule to any settings without `sequelAlerts`).
 
 ## Privacy texts and tooling
-- **The `PRIVACY.md` guard checks four hard-coded groups** (`scripts/store-permissions.test.ts`). Iterate the account-key groups instead, with an explicit exemption set (`status-bar`).
-- **`README.md:145`** « `alarms` (release alerts, retries) » misses sequel alerts.
-- **Firefox `data_collection_permissions`** was not reassessed for the 2.5.0 flows.
+- ~~**The `PRIVACY.md` guard checks four hard-coded groups** (`scripts/store-permissions.test.ts`). Iterate the account-key groups instead, with an explicit exemption set (`status-bar`).~~ Fixed in `acc7c0a` (every group needs a term or an exemption with its reason; `dormant-job` named).
+- ~~**`README.md:145`** « `alarms` (release alerts, retries) » misses sequel alerts.~~ Fixed in `7facffc`.
+- ~~**Firefox `data_collection_permissions`** was not reassessed for the 2.5.0 flows.~~ Reassessed in `7facffc` (owner's decision C (a): unchanged, rationale in `docs/store/amo.md`).
 - **15 ESLint `max-lines-per-function` warnings** remain in files the fixes did not touch.
 
 ## From the tester-feedback reviews (2026-11-11)
@@ -61,17 +61,17 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 - The panel has a 4 px gap above its sticky nav; it existed before.
 
 **Stats**
-- After a Backup import made while the session had already expired and no viewer was cached, the `stats.ts` fallback can show another account's part. Either soften the PRIVACY sentence or use only the cached ids.
-- « depuis le {today} » shows for a foreign part.
+- ~~After a Backup import made while the session had already expired and no viewer was cached, the `stats.ts` fallback can show another account's part. Either soften the PRIVACY sentence or use only the cached ids.~~ Fixed in `889c6ca` (owner's decision A (a): cached ids only).
+- ~~« depuis le {today} » shows for a foreign part.~~ Fixed in `889c6ca` (`ActivitySummary.foreign`).
 - Settings → back to Stats does not call `show()`.
 - `ensureFresh` runs on every update (bounded by `checked`).
 - The day can be off by one past midnight while the popup stays open.
 
 **Activity history**
-- Mixed last-session endings: the owner should confirm the behaviour.
+- ~~Mixed last-session endings: the owner should confirm the behaviour.~~ Fixed in `889c6ca` (owner's decision B (b): a voluntary sign-out of a service drops its part).
 - The `console.warn` spy restore in `viewer.test`.
 - No test for `endSessionIfUnreadable`.
-- `prefixesClearedOnLastSession` ignores `keepOnExpiry`.
+- ~~`prefixesClearedOnLastSession` ignores `keepOnExpiry`.~~ Fixed in `889c6ca`.
 - « Remplacer » with a pre-2.5.0 Backup erases the local history.
 
 **Profile stats**
@@ -80,8 +80,8 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 - `expect.anything` in `mal/client.test`.
 
 **Docs and store**
-- The CWS `storage` block is condensed (it drops « the last sequel check »).
-- The PRIVACY › Backup paragraph could mention the 400-day prune and the foreign-part drop on import.
+- ~~The CWS `storage` block is condensed (it drops « the last sequel check »).~~ Fixed in `7facffc` (block at 994 characters).
+- ~~The PRIVACY › Backup paragraph could mention the 400-day prune and the foreign-part drop on import.~~ Fixed in `889c6ca` (EN, FR, DE).
 - The store listings (`docs/store/listing-*.md`) need a 2.5.0 refresh at release.
 
 ## From the « Annoncées » calendar (2026-11-12)
