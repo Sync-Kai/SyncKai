@@ -84,8 +84,9 @@ export function createPrimeBridgeClient(options: PrimeBridgeClientOptions): Prim
     if (!push) return;
     const path = currentPath();
     for (const entry of push.catalog) {
-      // Instantané : ancienneté conservée ; une fiche déjà connue garde le chemin de sa première réception
-      keep(catalog, entry.id, { ...entry, path: catalog.get(entry.id)?.path ?? path }, PRIME_MAX_CATALOG);
+      // Instantané (même `seenAt`) : chemin de la première réception conservé ; relancée plus tard (autre page) : nouveau chemin
+      const known = catalog.get(entry.id);
+      keep(catalog, entry.id, { ...entry, path: known && known.seenAt >= entry.seenAt ? known.path : path }, PRIME_MAX_CATALOG);
     }
     for (const entry of push.playback) keep(playback, entry.id, entry, PRIME_MAX_PLAYBACK);
     for (const { requestId, title } of push.titles) {

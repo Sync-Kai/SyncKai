@@ -144,6 +144,19 @@ describe('createPrimeBridgeClient', () => {
     expect(client.latestCatalog()?.path).toBe(PAGE);
   });
 
+  it('audit SVOD-02 : même épisode relancé plus tard depuis une autre page (seenAt plus récent) : nouveau chemin', async () => {
+    let path = PAGE;
+    const { client, push } = setup({ path: () => path });
+    client.start();
+    await advance(20);
+    push({ catalog: [catalog(1)] });
+    await waitUntil(() => expect(client.latestCatalog()).not.toBeNull());
+    path = '/region/eu/detail/0OTHERPAGE0000000000000000';
+    push({ catalog: [catalog(1, SEEN_AT + 60_000)] });
+    await waitUntil(() => expect(client.latestCatalog()?.seenAt).toBe(SEEN_AT + 60_000));
+    expect(client.latestCatalog()?.path).toBe(path);
+  });
+
   it('repères attendus jusqu’à leur arrivée, null après le délai ou sans pont', async () => {
     const { client, push } = setup();
     const pending = client.loadPlayback(bumpkinEpisodeGti(2), signal());
