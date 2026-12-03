@@ -15,6 +15,9 @@ import type { QueueState, RatingsState, SyncData } from '../state';
 import { ActivityScreen, type ActivityScreenProps } from './activity-screen';
 import type { WatchingContext } from './watching-screen';
 
+const worker = vi.hoisted(() => ({ send: vi.fn<(type: string, payload: unknown) => Promise<unknown>>(async () => null) }));
+vi.mock('../../protocol/messages', () => ({ sendMessage: (type: string, payload: unknown): Promise<unknown> => worker.send(type, payload) }));
+
 setLocale('fr');
 
 const NOW = Date.UTC(2026, 9, 17, 12);
@@ -132,6 +135,27 @@ describe('ActivityScreen', () => {
     await mount(setup({ sequels: [sequel] }).props);
     expect(headings()).toEqual(['À vérifier', 'Suites annoncées', 'Dernières synchros']);
     expect($('[data-sequel="9"]')).not.toBeNull();
+  });
+
+  it('suites annoncées : revérifiées contre les listes seulement quand l’écran est visible (visible du popup)', async () => {
+    const sequel: SequelRecord = {
+      snapshot: { id: 9, idMal: null, title: 'Suite 9', format: 'TV', status: 'NOT_YET_RELEASED', coverUrl: null, siteUrl: 'https://anilist.co/anime/9', year: null, month: null, day: null, season: null, seasonYear: null, sourceId: 1, sourceTitle: 'Source' },
+      state: 'seen',
+      firstSeenAt: 1,
+    };
+    const checks = (): unknown[][] => worker.send.mock.calls.filter(([type]) => type === 'CHECK_SHOWN_SEQUELS');
+    worker.send.mockClear();
+    const { props } = setup({ sequels: [sequel] });
+    // Autre écran du popup : monté masqué, rien ne part
+    await mount({ ...props, visible: false });
+    expect(checks()).toEqual([]);
+    await mount({ ...props, visible: true });
+    expect(checks()).toEqual([['CHECK_SHOWN_SEQUELS', null]]);
+    // Sans `visible` (valeur par défaut) : visible
+    await act(() => render(null, container));
+    worker.send.mockClear();
+    await mount(props);
+    expect(checks()).toEqual([['CHECK_SHOWN_SEQUELS', null]]);
   });
 
   it('écarts : compteur après une analyse ; un seul compte : pas de ligne', async () => {

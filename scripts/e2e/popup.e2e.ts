@@ -1809,6 +1809,8 @@ describe('popup (bout en bout)', () => {
     const page = await openPopup();
     await page.waitForSelector(sel('rail-activity'));
     expect(await page.$(`${sel('rail-activity')} [data-rail-dot]`)).not.toBeNull();
+    // Activité montée masquée à l'ouverture : aucune revérification (visible du popup)
+    expect(await sent(page, 'CHECK_SHOWN_SEQUELS')).toHaveLength(0);
     await click(page, 'rail-agenda');
     await page.waitForSelector('[data-screen="agenda"] [data-agenda-day]');
     await click(page, 'agenda-view-announced');
@@ -1821,6 +1823,8 @@ describe('popup (bout en bout)', () => {
     // Activité, elle, les marque vues
     await click(page, 'rail-activity');
     await page.waitForFunction(() => window.__e2e?.messages.some((m) => m.type === 'UPDATE_SEQUELS' && JSON.stringify(m.payload).includes('seen')) ?? false);
+    // Activité affichée : sa propre revérification
+    await waitForMessage(page, 'CHECK_SHOWN_SEQUELS', 2);
   });
 
   it('440 px : heure du Japon jamais tronquée ([data-agenda-jp] scrollWidth ≤ clientWidth)', async () => {

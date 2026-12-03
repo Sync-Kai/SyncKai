@@ -61,6 +61,12 @@ describe('isDormant', () => {
     const airing = entry({ airingStatus: 'RELEASING', totalEpisodes: 12, progress: 4, nextEpisode: { episode: 5, airingAt: NOW + DAY } });
     expect(isDormant(airing, opts)).toBe(false);
   });
+  it('en diffusion, 2 épisodes sortis non vus, épisode 5 daté dans 1 j, inactive 40 j : oui (retard connu, POP-04)', () => {
+    const behind = entry({ airingStatus: 'RELEASING', totalEpisodes: 12, progress: 2, updatedAt: NOW - 40 * DAY, nextEpisode: { episode: 5, airingAt: NOW + DAY } });
+    expect(isDormant(behind, opts)).toBe(true);
+    // même série à jour (épisode 3 vu) : non
+    expect(isDormant({ ...behind, progress: 4 }, opts)).toBe(false);
+  });
   it('en avance sur le catalogue : non', () => expect(isDormant(entry({ progress: 30 }), opts)).toBe(false));
   it('pause de diffusion / sorties inconnues, inactive 40 j : oui (décision du propriétaire)', () => {
     const hiatus = entry({ airingStatus: 'HIATUS', totalEpisodes: null, updatedAt: NOW - 40 * DAY });

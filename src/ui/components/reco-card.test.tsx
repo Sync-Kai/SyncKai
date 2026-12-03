@@ -162,12 +162,39 @@ describe('RecoCard', () => {
       vi.unstubAllGlobals();
     });
 
-    it('mouvement réduit : la nouvelle fiche apparaît tout de suite', async () => {
+    it('filtre changé pendant le tour du dé : l\'ancienne fiche reste jusqu\'au bout des 360 ms, puis la fiche tirée par le filtre apparaît', async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+      await show(<RecoCard {...props(item())} />);
+      await act(() => $<HTMLButtonElement>('[data-focus="reco-another"]')?.click());
+      await show(<RecoCard {...props(item({ id: 8, title: 'Nouvelle' }))} />);
+      await act(() => { vi.advanceTimersByTime(200); });
+      // Le contrôleur retire une fiche pour le nouveau filtre (Films) pendant le tour
+      const movies = { genre: null, format: 'movies' as const };
+      await show(<RecoCard {...props(item({ id: 9, title: 'Film', format: 'MOVIE' }), { filter: movies })} />);
+      expect(container.textContent).toContain('Dandadan');
+      await act(() => $<HTMLButtonElement>('[data-focus="reco-add"]')?.click());
+      expect(handlers.onAdd).not.toHaveBeenCalled();
+      // Le tour n'est pas relancé par le filtre : il finit à 360 ms
+      await act(() => { vi.advanceTimersByTime(161); });
+      expect(container.textContent).toContain('Film');
+      expect(container.textContent).not.toContain('Dandadan');
+      expect(container.textContent).not.toContain('Nouvelle');
+      await act(() => $<HTMLButtonElement>('[data-focus="reco-add"]')?.click());
+      expect(handlers.onAdd).toHaveBeenCalledTimes(1);
+      vi.unstubAllGlobals();
+    });
+
+    it('mouvement réduit : la nouvelle fiche apparaît tout de suite, « + À regarder » et « Pas intéressé » agissent aussitôt', async () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
       await show(<RecoCard {...props(item())} />);
       await act(() => $<HTMLButtonElement>('[data-focus="reco-another"]')?.click());
       await show(<RecoCard {...props(item({ id: 8, title: 'Nouvelle' }))} />);
       expect(container.textContent).toContain('Nouvelle');
+      await act(() => $<HTMLButtonElement>('[data-focus="reco-add"]')?.click());
+      await act(() => $<HTMLButtonElement>('[data-focus="reco-dismiss"]')?.click());
+      expect(handlers.onAdd).toHaveBeenCalledTimes(1);
+      expect(handlers.onDismiss).toHaveBeenCalledTimes(1);
       vi.unstubAllGlobals();
     });
   });

@@ -66,6 +66,11 @@ const ids = (): number[] => {
   if (!isSequelStore(value)) throw new Error('store absent');
   return value.records.map((r) => r.snapshot.id);
 };
+const known = (): number[] => {
+  const value: unknown = fake.local.peek(STORAGE_KEYS.sequelsState);
+  if (!isSequelStore(value)) throw new Error('store absent');
+  return [...value.known].sort((a, b) => a - b);
+};
 
 beforeEach(() => {
   fakes.listed = new Set();
@@ -142,6 +147,16 @@ describe('checkShownSequels', () => {
     await checkShownSequels(NOW);
     expect(ids()).toEqual([4]);
     expect(listedIds()).toEqual([[1, 'PLANNING']]);
+  });
+
+  it('suites passées dans listed ou retirées (removed) : leurs ids restent dans known (jamais renotifiées comme nouvelles)', async () => {
+    seed(ANILIST, record(1), record(2), record(4));
+    fakes.listed = new Set([1, 2]);
+    fakes.statuses = new Map([[1, 'PLANNING'], [2, 'COMPLETED']]);
+    await checkShownSequels(NOW);
+    expect(ids()).toEqual([4]);
+    expect(listedIds()).toEqual([[1, 'PLANNING']]);
+    expect(known()).toEqual([1, 2, 4]);
   });
 
   it('AniList : série de listed absente des listes ou d’un autre statut → retirée de listed (redevient une suite à la passe suivante)', async () => {

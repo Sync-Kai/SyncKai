@@ -405,4 +405,22 @@ describe('checkSequels', () => {
       vi.useRealTimers();
     }
   });
+
+  it('passe qui lève (stockage illisible) : le battement s’arrête quand même', async () => {
+    vi.useFakeTimers();
+    const get = vi.spyOn(fake.local, 'get').mockRejectedValueOnce(new Error('stockage illisible'));
+    try {
+      const ping = vi.mocked(chrome.runtime.getPlatformInfo);
+      ping.mockClear();
+      // Rejet ou résumé d'erreur : seul l'arrêt du battement compte ici
+      await checkSequels(NOW).catch(() => undefined);
+      expect(get).toHaveBeenCalled();
+      expect(ping).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(ping).toHaveBeenCalledTimes(1);
+    } finally {
+      get.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
