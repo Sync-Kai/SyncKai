@@ -83,6 +83,9 @@ export const SYNC_QUEUE_KEY = 'syncQueue';
 /** Épisodes terminés récents par onglet et par série, dans chrome.storage.session (limite de débit, background/sync/episode-rate.ts) */
 export const EPISODE_RATE_KEY = 'episodeRate';
 
+/** Invites de note et de revisionnage renvoyées aux onglets, dans chrome.storage.session (SEC-04, background/engagement-prompts.ts) */
+export const ENGAGEMENT_PROMPTS_KEY = 'engagementPrompts';
+
 /**
  * « Synchro… » de la barre d'état, dans chrome.storage.session : `{ startedAt }` posé par le service worker pendant les
  * écritures d'une synchro et retiré après (browser/storage/sync-activity.ts) ; les pages l'ignorent passé une minute

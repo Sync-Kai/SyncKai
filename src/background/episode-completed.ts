@@ -10,6 +10,7 @@ import type { SyncOutcome } from '../shared/sync.types';
 import { forgetPageResolutions, refreshTabPageMedia } from './page-media/page-media';
 import { recordSyncOutcome } from './sync/queue';
 import { recordCompletion } from './sync/episode-rate';
+import { recordPrompts } from './engagement-prompts';
 import { syncEpisode } from './sync/sync-service';
 import { exclusionKey } from '../platforms/series-identity';
 import { t } from '../i18n';
@@ -47,8 +48,9 @@ export async function handleEpisodeCompleted({ episode, services }: EpisodeCompl
     // Fiche de l'onglet recalculée sans retarder le toast de la page (panneau et popup la lisent dans le cache)
     refreshTabPageMedia(tabId, episode).catch((error: unknown) => log.warn('Fiche de l’onglet non mise à jour :', error));
   }
-  if (!__SYNCKAI_DEBUG__) return recordSyncOutcome(episode, services, outcome, epochs);
   const recorded = await recordSyncOutcome(episode, services, outcome, epochs);
-  trace('sync', 'outcome', { episodeId: episode.episodeId, ...summarizeOutcome(recorded) }, traceContext);
+  // Invite de note ou de revisionnage renvoyée à cet onglet : seule à autoriser RATE_MEDIA / START_REWATCH de la page (SEC-04)
+  if (recorded.status === 'synced' && recorded.prompts && tabId !== undefined) await recordPrompts(tabId, recorded.prompts);
+  if (__SYNCKAI_DEBUG__) trace('sync', 'outcome', { episodeId: episode.episodeId, ...summarizeOutcome(recorded) }, traceContext);
   return recorded;
 }

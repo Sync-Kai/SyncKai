@@ -26,6 +26,7 @@ import { getContentCatalog } from './content-catalog';
 import { diagnosticsReport } from './diagnostics-report';
 import { listenJobResume } from './job-resume';
 import { declineRewatch, deferRating, getListNotes, rateMedia, removeFromList, setListNotes, startRewatch } from './engagement';
+import { withPrompt } from './engagement-prompts';
 import { ensureQueueAlarm, processSyncQueue, QUEUE_ALARM, retryQueued } from './sync/queue';
 import { reopenReview, searchCandidates } from './sync/sync-service';
 import { confirmReview, ignoreReview } from './sync/review-decision';
@@ -170,7 +171,11 @@ const handlers: MessageHandlers = {
     return result;
   },
   GET_WATCHING: ({ service, force }) => getWatchingList(service, force === true),
-  RATE_MEDIA: ({ media, score, fromCard }) => rateMedia(media, score, fromCard === true),
+  // Script de contenu : seulement pour l'invite renvoyée à son onglet (SEC-04) ; popup et panneau inchangés
+  RATE_MEDIA: ({ media, score, fromCard }, sender) =>
+    isExtensionPageSender(sender, chrome.runtime.getURL(''))
+      ? rateMedia(media, score, fromCard === true)
+      : withPrompt(sender.tab?.id, 'rate', media, () => rateMedia(media, score), t('error.unexpectedRating')),
   // Retrait : la saison choisie sur une page de série (« première non terminée ») dépend des listes, résolution oubliée
   REMOVE_FROM_LIST: async ({ media }) => {
     const outcome = await removeFromList(media);
@@ -180,7 +185,7 @@ const handlers: MessageHandlers = {
   GET_LIST_NOTES: ({ media }) => getListNotes(media),
   SET_LIST_NOTES: ({ media, notes }) => setListNotes(media, notes),
   DEFER_RATING: ({ media, coverUrl }) => deferRating(media, coverUrl),
-  START_REWATCH: ({ media, progress }) => startRewatch(media, progress),
+  START_REWATCH: ({ media, progress }, sender) => withPrompt(sender.tab?.id, 'rewatch', media, () => startRewatch(media, progress), t('error.unexpectedRewatch')),
   DECLINE_REWATCH: ({ media }) => declineRewatch(media),
   RESOLVE_PAGE_MEDIA: (payload) => resolvePageMedia(payload),
   // « Oublier », restauration d'une sauvegarde (pages) : les écritures du service worker oublient d'elles-mêmes (onMappingsWritten)
