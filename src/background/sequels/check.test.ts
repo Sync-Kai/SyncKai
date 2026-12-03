@@ -361,6 +361,23 @@ describe('checkSequels', () => {
     });
   });
 
+  it.each([false, true])('lecture du stockage en échec avant la passe (force %s) : résultat d’erreur, jamais de rejet, battement arrêté', async (force) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const ping = vi.mocked(chrome.runtime.getPlatformInfo);
+      ping.mockClear();
+      vi.spyOn(fake.local, 'get').mockRejectedValueOnce(new Error('storage indisponible'));
+      const result = await checkSequels(NOW, force);
+      expect(result).toMatchObject({ checkedAt: NOW, found: 0, notified: 0, skipped: null, error: expect.any(String) as unknown });
+      const after = ping.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(ping).toHaveBeenCalledTimes(after);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('garde le worker éveillé : getPlatformInfo au départ puis toutes les 20 s pendant une attente de 70 s', async () => {
     vi.useFakeTimers();
     try {
