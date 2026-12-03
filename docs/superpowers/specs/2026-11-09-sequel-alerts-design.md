@@ -140,5 +140,5 @@ RELEASING → « Déjà en diffusion » instead of the date (Activité, Agenda) 
 - Builder check of 2026-11-09 settled here: an add that succeeds on one service ends the alert (MAL catch-up through the differences page); `known` ids outside the 200-record cap so pruning never re-notifies; scope `account` plus a per-service `seeded` set, so a later MAL connection or an account switch never bursts.
 - First pass: records created, no notification.
 - Status bar unchanged; only the panel part of option 4.
-- Two settings toggles, both on by default.
-- Daily pass on the hourly alarm, background lane.
+- Two settings toggles, both on by default; the 2.5.0 update turns sequel alerts off for users who had turned release alerts off (TERMS-02 (a), `update-migrations.ts`).
+- Daily pass on its own alarm `synckai:sequels`, rescheduled after each pass (PERF-04, 2.6); the hourly alarm only exists while release alerts are on. Background lane.

@@ -37,6 +37,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 - Crunchyroll music videos and concerts are no longer treated as episodes: watching one no longer shows a false « Episode not identified » error.
 - **Sequel alerts**: clicking the « N sequels announced » notification now brings your browser window to the front and opens *Activity* in the popup, also when another application had the focus (on Firefox before 149, it still opens the first sequel's AniList page).
 - **Sequel alerts**: when *+ Plan to watch* fails on an announced sequel, screen readers now announce the error, and the button is named after its visible « Retry ».
+- **Sequel alerts**: a storage read that fails at the start of the daily check is now recorded as a failed check (retried 6 hours later) instead of leaving the next check unscheduled.
+- **Sequel alerts**: a sequel you hid no longer comes back when you have more than 200 sequels, nor after its series was paused then resumed.
+- **Sequel alerts**: *+ Plan to watch* on a sequel already in your list now shows it in *Announced* with its real status (« Watching ») instead of « Plan to watch », and no longer adds a list row for a sequel you already finished or paused.
+- **Watch order**: recap films stay out of the main chain also for franchises too long to read in full, and two entries that AniList declares as each other's recap no longer both leave it.
+- **Watch order**: opening a recap film of a franchise already loaded no longer reads the whole franchise again.
 - **Netflix history import**: it finds the Netflix tab and reads the history again on Netflix's new viewing history page, instead of stopping at « No Netflix tab open ».
 - **Dormant series**: *Pause*, *Drop* and *Put all on hold* now run in the background: closing the popup no longer stops them, every series is changed, and reopening the popup shows the progress, then the result with *Undo* (for two minutes). A series you watched again elsewhere in the meantime is left as it is.
 - **Dormant series**: *Pause*, *Drop* and *Put all on hold* now wait for your list to be read again when the popup opens, so a series you resumed on another device is no longer put on hold; if the list cannot be read, nothing is changed.

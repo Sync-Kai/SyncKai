@@ -15,6 +15,9 @@ import { readSequelStore } from './check';
 // trouvée À regarder (ou En cours pas encore sortie) passe dans les séries de la liste ; avec un autre statut, elle est
 // retirée comme après « Déjà dans ta liste » (alerte terminée, jamais renotifiée). Une série de la liste qui n'y est plus
 // (ou avec un autre statut) est retirée de `listed` : redevenue candidate, la passe quotidienne suivante la remontre comme suite.
+// Les deux services connectés : seule la liste AniList est lue (aucune lecture MAL de plus, décision du 2026-12-03) ; une
+// suite ajoutée sur MAL seulement attend la passe quotidienne. MAL seul : mémo de la liste de 5 min (`malList`), plus court
+// que le frein : une vérification sur deux relit la liste (accepté).
 // Frein : une vérification par 10 min et par compte, notée dans storage.session (survit à l'arrêt du service worker,
 // qui s'arrête après 30 s d'inactivité : un frein en mémoire ne tiendrait pas entre deux ouvertures du panneau ; rien
 // ne survit à la fermeture du navigateur). Toute erreur : rien ne change.
