@@ -18,12 +18,12 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 - **A reduced-motion test is missing:** « Autre », then « + À regarder », must act at once.
 
 ## Watch order
-- **A round-capped graph skips `demoteRecaps`.** This only happens beyond 12 rounds; Gundam needs 9.
-- **A stale `from`.** A recap declared by an entry that is itself demoted keeps a stale `from`. Two entries declaring each other could both leave main.
-- **`recaps` is persisted in the cached graph**, though it is only needed during the walk.
-- **A request that joins a walk running from a recap film** gets that walk's graph. This is display only and never cached for other entries.
-- **Recap film pages miss the franchise cache**, about 9 background requests once per 24 h. Same class as ORD-04.
-- **The specs still state the old rules.** The watch-order spec (`docs/superpowers/specs/2026-11-09-watch-order-design.md:47`, `:101`) and the sequel-alerts spec (`docs/superpowers/specs/2026-11-09-sequel-alerts-design.md:143`) predate ORD-03 (a) and TERMS-02 (a).
+- ~~**A round-capped graph skips `demoteRecaps`.** This only happens beyond 12 rounds; Gundam needs 9.~~ Fixed in `09c0964`.
+- ~~**A stale `from`.** A recap declared by an entry that is itself demoted keeps a stale `from`. Two entries declaring each other could both leave main.~~ Fixed in `09c0964`: a declaration by an entry itself declared a recap does not count.
+- ~~**`recaps` is persisted in the cached graph**, though it is only needed during the walk.~~ Fixed in `09c0964`.
+- ~~**A request that joins a walk running from a recap film** gets that walk's graph. This is display only and never cached for other entries.~~ Accepted and documented in `568f14e` (watch-order spec › 5.1, `docs/memory/features.md`).
+- ~~**Recap film pages miss the franchise cache**, about 9 background requests once per 24 h. Same class as ORD-04.~~ Fixed in `09c0964`: one request when the cached franchise lists the film as a SUMMARY extra.
+- ~~**The specs still state the old rules.** The watch-order spec (`docs/superpowers/specs/2026-11-09-watch-order-design.md:47`, `:101`) and the sequel-alerts spec (`docs/superpowers/specs/2026-11-09-sequel-alerts-design.md:143`) predate ORD-03 (a) and TERMS-02 (a).~~ Fixed in `568f14e` (also the daily sequel alarm).
 
 ## Sequel alerts
 - ~~**Restoring a 2.4.x backup with release alerts off leaves sequel alerts on.** TERMS-02's migration covers the update only.~~ Fixed in `889c6ca` (`normalizeSettings` applies the TERMS-02 rule to any settings without `sequelAlerts`).
@@ -39,12 +39,14 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 - ~~**The refresh flag stays stuck after the worker timeout.** After `popupTimeouts.watchingMs` (`src/popup/controllers/watching.ts`), the error shows with `refreshing: false`, but `refreshInFlight` stays `true` until the late answer arrives. « Actualiser » then looks active and does nothing. « Réessayer » still works.~~ The read ends at the timeout, the late answer still applies: `544e52f`.
 - ~~**The busy icon is dimmed** by `aria-disabled:opacity-50` while it spins. `watching.refresh` also sits between `watching.sortMenu` and `watching.sortTrigger` in the catalogs, out of alphabetical order.~~ Not dimmed any more (`544e52f`); key moved in the 21 catalogs and `docs/i18n/context.json` (`b6e17a2`).
 - **The announced-sequels check** (`src/background/sequels/listed.ts`):
-  - with both services connected, only AniList is checked, so a sequel added on MyAnimeList only stays until the daily pass;
+  - ~~with both services connected, only AniList is checked, so a sequel added on MyAnimeList only stays until the daily pass;~~ kept and documented (owner's decision F of 2026-12-03) in `568f14e`;
   - the throttle key is not cleared at logout, which the session epochs make harmless;
   - no assertion checks that the removed ids stay in `known`;
   - there is no unit test of the popup's `visible` wiring;
   - the MAL memo lasts 5 min while the throttle lasts 10.
 - ~~**No reduced-height e2e covers Activité** or the refresh button: only « Mes séries » is tested at 545 px.~~ `popup.e2e.ts` « 496 × 545 : « Actualiser » entier et cliquable, Activité défile jusqu’à sa fin » (`544e52f`).
+  - ~~the MAL memo lasts 5 min while the throttle lasts 10.~~ Accepted and documented in `568f14e`.
+- **No reduced-height e2e covers Activité** or the refresh button: only « Mes séries » is tested at 545 px.
 
 ## From the popup rail sections reviews (2026-11-11)
 
@@ -89,9 +91,9 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 
 ## From the « Annoncées » calendar (2026-11-12)
 
-- **The 200-record cap.** A sequel that left a list comes back as `'seen'` with `firstSeenAt: 0`, and `capRecords` prunes it first. A dismissed sequel pruned by the cap in an earlier pass is known without a record, so it can come back as `'seen'` once the store drops below 200: the hide is lost. Only beyond 200 records.
-- **« Déjà dans ta liste » is stored as PLANNING** (`'listed'`). The real status (CURRENT, PAUSED…) is only corrected by the next shown-sequels check or the daily pass.
-- **A listed entry that leaves the list** disappears at the next check, and comes back as a sequel only at the next daily pass (no source series kept in `listed`).
+- ~~**The 200-record cap.** A sequel that left a list comes back as `'seen'` with `firstSeenAt: 0`, and `capRecords` prunes it first. A dismissed sequel pruned by the cap in an earlier pass is known without a record, so it can come back as `'seen'` once the store drops below 200: the hide is lost. Only beyond 200 records.~~ Fixed in `f8ed465` (owner's decision G): bounded `ended` set of dismissed ids that left the store.
+- ~~**« Déjà dans ta liste » is stored as PLANNING** (`'listed'`). The real status (CURRENT, PAUSED…) is only corrected by the next shown-sequels check or the daily pass.~~ Fixed in `f8ed465`.
+- ~~**A listed entry that leaves the list** disappears at the next check, and comes back as a sequel only at the next daily pass (no source series kept in `listed`).~~ Accepted and documented in `568f14e`.
 - **The new AniList fields** (full-list `release`, the MAL-only `idMal_in` + `status_in` query) were tested against fakes only; the owner's real account shows 18 listed entries (2026-11-12).
 
 **Dead code**
