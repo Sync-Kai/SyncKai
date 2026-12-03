@@ -15,8 +15,6 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 
 ## Recommendations
 - ~~**`onUndo` is unguarded during the dice turn** (`src/ui/components/reco-card.tsx`). Likely benign: the held view is the dismissed card.~~ Guarded like *Add* and *Not interested* in `544e52f` (`bugfix/popup-followups`).
-- **A reduced-motion test is missing:** « Autre », then « + À regarder », must act at once.
-- **`onUndo` is unguarded during the dice turn** (`src/ui/components/reco-card.tsx`). Likely benign: the held view is the dismissed card.
 - ~~**A reduced-motion test is missing:** « Autre », then « + À regarder », must act at once.~~ Tested in `df203e3` (`reco-card.test.tsx`).
 
 ## Watch order
@@ -48,7 +46,6 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
   - the MAL memo lasts 5 min while the throttle lasts 10.
 - ~~**No reduced-height e2e covers Activité** or the refresh button: only « Mes séries » is tested at 545 px.~~ `popup.e2e.ts` « 496 × 545 : « Actualiser » entier et cliquable, Activité défile jusqu’à sa fin » (`544e52f`).
   - ~~the MAL memo lasts 5 min while the throttle lasts 10.~~ Accepted and documented in `568f14e`.
-- **No reduced-height e2e covers Activité** or the refresh button: only « Mes séries » is tested at 545 px.
 
 ## From the popup rail sections reviews (2026-11-11)
 
@@ -67,20 +64,12 @@ The 2.5.0 audit fixes (plan `docs/superpowers/plans/2026-11-11-2.5.0-audit-fixes
 **Stats**
 - ~~After a Backup import made while the session had already expired and no viewer was cached, the `stats.ts` fallback can show another account's part. Either soften the PRIVACY sentence or use only the cached ids.~~ Fixed in `889c6ca` (owner's decision A (a): cached ids only).
 - ~~« depuis le {today} » shows for a foreign part.~~ Fixed in `889c6ca` (`ActivitySummary.foreign`).
-- Settings → back to Stats does not call `show()`.
-- After a Backup import made while the session had already expired and no viewer was cached, the `stats.ts` fallback can show another account's part. Either soften the PRIVACY sentence or use only the cached ids.
-- « depuis le {today} » shows for a foreign part.
 - ~~Settings → back to Stats does not call `show()`.~~ Fixed in `544e52f` (`shown-screen.test.ts`).
-- `ensureFresh` runs on every update (bounded by `checked`).
 - ~~The day can be off by one past midnight while the popup stays open.~~ Rebuilt at local midnight (`544e52f`).
 
 **Activity history**
 - ~~Mixed last-session endings: the owner should confirm the behaviour.~~ Fixed in `889c6ca` (owner's decision B (b): a voluntary sign-out of a service drops its part).
-- The `console.warn` spy restore in `viewer.test`.
-- Settings → back to Stats does not call `show()`.
 - `ensureFresh` runs on every update (bounded by `checked`). Accepted: cheap, bounded by `checked` (triage of 2026-12-03).
-- The day can be off by one past midnight while the popup stays open.
-- Mixed last-session endings: the owner should confirm the behaviour.
 - ~~The `console.warn` spy restore in `viewer.test`.~~ Restored in `afterEach` in `be2ffb0`.
 - No test for `endSessionIfUnreadable`.
 - ~~`prefixesClearedOnLastSession` ignores `keepOnExpiry`.~~ Fixed in `889c6ca`.
