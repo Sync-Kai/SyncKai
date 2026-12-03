@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { movieShow, NETFLIX_ROWS, ONE_PIECE_E1170, onePieceShow, RANMA_S1E5, ranmaShow } from '../../shared/__fixtures__/netflix-history';
 import { isCrHistoryResult } from '../crunchyroll/history';
 import { toEpisodeInfo } from '../../shared/cr-import';
-import { isNetflixShowMetadata } from './metadata';
+import { isNetflixShowMetadata, type NetflixShowMetadata } from './metadata';
 import {
   groupNetflixRows,
   isNetflixPageState,
@@ -21,8 +21,10 @@ import {
   readNetflixHistory,
   reduceNetflixShow,
   splitNetflixTitle,
+  titleOnlyContradicted,
   type NetflixPageState,
   type NetflixTab,
+  type NetflixTitleEntry,
 } from './history';
 
 describe('lignes de l’historique Netflix', () => {
@@ -313,5 +315,92 @@ describe('filtre « anime » (verdicts du service worker)', () => {
     expect(isNetflixTitlesPayload({ titles: ['Ranma ½'] })).toBe(true);
     expect(isNetflixTitlesPayload({ titles: Array.from({ length: 11 }, () => 'x') })).toBe(false);
     expect(isNetflixTitlesPayload({ titles: ['x'.repeat(301)] })).toBe(false);
+  });
+});
+
+/** Série Netflix : saisons [épisodes, dernier épisode vu (seq)] de `minutes` minutes, épisodes vus jusqu'au bout */
+function seriesShow(showId: number, minutes: number, seasons: readonly (readonly [count: number, watched: number])[]): NetflixShowMetadata {
+  const runtime = minutes * 60;
+  return {
+    showId: String(showId),
+    type: 'show',
+    title: 'Série',
+    runtime: null,
+    creditsOffset: null,
+    seasons: seasons.map(([count, watched], s) => ({
+      seq: s + 1,
+      title: `Saison ${s + 1}`,
+      episodes: Array.from({ length: count }, (_, i) => ({
+        id: String(showId + (s + 1) * 100 + i + 1),
+        seq: i + 1,
+        title: null,
+        runtime,
+        creditsOffset: runtime - 60,
+        bookmark: i + 1 <= watched ? { offset: runtime, watchedToEndOffset: null } : null,
+      })),
+    })),
+  };
+}
+
+describe('titre seul contredit par la série Netflix : pas un anime (relevé du 2026-11-13, décision du 2026-12-03)', () => {
+  // Fiches AniList au titre exact (recherche AniList du 2026-12-03) ; aucune n'est liée à la série Netflix
+  const ALICE_OVA: NetflixTitleEntry = { format: 'OVA', episodes: 3, duration: 23, sequel: false };
+  const INTO_THE_NIGHT_MUSIC: NetflixTitleEntry = { format: 'MUSIC', episodes: 1, duration: 5, sequel: false };
+  const SNOWFLAKE_MOVIE: NetflixTitleEntry = { format: 'MOVIE', episodes: 1, duration: 6, sequel: false };
+  const HAPPINESS_TV: NetflixTitleEntry = { format: 'TV', episodes: 12, duration: 25, sequel: false };
+  const GTO_TV: NetflixTitleEntry = { format: 'TV', episodes: 43, duration: 25, sequel: false };
+  const titleOnly = (titleEntries: NetflixTitleEntry[]) => ({ showIds: [], titleEntries });
+  const verdictFor = (show: NetflixShowMetadata, titleEntries: NetflixTitleEntry[]) => titleOnlyContradicted(titleOnly(titleEntries), show, reduceNetflixShow(show, 85));
+
+  it('Alice in Borderland (3 saisons, S1 E8, S2 E16, S3 E22) contre l’OVA de 3 épisodes : ignorée', () => {
+    const alice = seriesShow(81035908, 50, [[8, 8], [8, 8], [6, 6]]);
+    expect(reduceNetflixShow(alice, 85).map((s) => [s.episodeNumber, s.seasonEpisodeNumber])).toEqual([[8, 8], [16, 8], [22, 6]]);
+    expect(verdictFor(alice, [ALICE_OVA])).toBe(true);
+    // Numéro d'épisode seul (durée égale) : contredit aussi
+    expect(verdictFor(seriesShow(81035908, 24, [[8, 8]]), [ALICE_OVA])).toBe(true);
+  });
+
+  it('Into the Night (S1 E6, S2 E12) contre un clip et un film : ignorée', () => {
+    const night = seriesShow(80990668, 40, [[6, 6], [6, 6]]);
+    expect(verdictFor(night, [INTO_THE_NIGHT_MUSIC])).toBe(true);
+    expect(verdictFor(night, [SNOWFLAKE_MOVIE])).toBe(true);
+    // Format seul : série de plusieurs épisodes vus contre un film d'un épisode (durée inconnue)
+    expect(verdictFor(seriesShow(80990668, 40, [[6, 2]]), [{ ...SNOWFLAKE_MOVIE, duration: null }])).toBe(true);
+  });
+
+  it('Happiness (mini-série, S1 E3, ~60 min) contre « Happiness! » (TV, 12 ép., 25 min) : ignorée', () => {
+    expect(verdictFor(seriesShow(81512355, 60, [[12, 3]]), [HAPPINESS_TV])).toBe(true);
+    // Écart de durée modéré (40 min contre 25 : 1,6×) : jamais une contradiction
+    expect(verdictFor(seriesShow(81512355, 40, [[12, 3]]), [HAPPINESS_TV])).toBe(false);
+  });
+
+  it('GTO (S1 E43, 24 min) contre « GTO » (TV, 43 ép.) : reste à vérifier', () => {
+    expect(verdictFor(seriesShow(70204989, 24, [[43, 43]]), [GTO_TV])).toBe(false);
+  });
+
+  it('une fiche au même titre non contredite suffit à garder la série', () => {
+    expect(verdictFor(seriesShow(81512355, 60, [[12, 3]]), [HAPPINESS_TV, { format: 'TV', episodes: 12, duration: null, sequel: false }])).toBe(false);
+    expect(verdictFor(seriesShow(81512355, 60, [[12, 3]]), [])).toBe(false);
+  });
+
+  it('série liée sur AniList : jamais écartée ici', () => {
+    const alice = seriesShow(81035908, 50, [[8, 8]]);
+    expect(titleOnlyContradicted({ showIds: ['81035908'], titleEntries: [ALICE_OVA] }, alice, reduceNetflixShow(alice, 85))).toBe(false);
+  });
+
+  it('numérotation continue : One Piece (E1170, fiche en cours) et saison Netflix réunissant deux fiches (suite) gardées', () => {
+    const onePiece = onePieceShow(true);
+    expect(titleOnlyContradicted(titleOnly([{ format: 'TV', episodes: null, duration: 24, sequel: false }]), onePiece, reduceNetflixShow(onePiece, 85))).toBe(false);
+    // Mushoku Tensei sans lien : S1 Netflix de 23 épisodes (E20 vu) contre la 1re partie (11 ép.), suivie de « Part 2 »
+    expect(verdictFor(seriesShow(80987039, 24, [[23, 20]]), [{ format: 'TV', episodes: 11, duration: 24, sequel: true }])).toBe(false);
+    // Récapitulatif compté par la plateforme : 2 épisodes de plus tolérés
+    expect(verdictFor(seriesShow(80987040, 24, [[14, 14]]), [{ format: 'TV', episodes: 12, duration: 24, sequel: false }])).toBe(false);
+  });
+
+  it('film Netflix contre une série AniList de plusieurs épisodes : ignoré ; contre un film de même durée : gardé', () => {
+    const movie = movieShow(7300);
+    const seasons = reduceNetflixShow(movie, 85);
+    expect(titleOnlyContradicted(titleOnly([{ format: 'TV', episodes: 12, duration: null, sequel: false }]), movie, seasons)).toBe(true);
+    expect(titleOnlyContradicted(titleOnly([{ format: 'MOVIE', episodes: 1, duration: 125, sequel: false }]), movie, seasons)).toBe(false);
   });
 });

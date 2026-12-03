@@ -11,6 +11,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ### Fixed
 
+- **Netflix history import**: a live-action series that only shares its title with an anime (Alice in Borderland, Into the Night, Happiness) is now counted among the ignored titles (not anime) instead of a *To check* card, when what you watched clearly contradicts every AniList entry of that title: a series against a one-episode film, an episode number well past the entry's last episode, or episodes nearly twice as long. A title that fits (GTO, 43 episodes) is still offered for checking.
 - **Remaining time with MyAnimeList**: the episode length now comes from AniList's catalogue (the same request SyncKai already makes for your MyAnimeList list), no longer from MyAnimeList; a series not found on AniList shows no remaining time, as when the length is unknown.
 - Watching an episode with a decimal number (Crunchyroll « E48.5 ») no longer makes SyncKai forget the season it had matched, and validating its *To check* card no longer hides the season you had picked before.
 - A *To check* card for an episode without a number (an ADN film or OVA) can now be validated: choosing episode 1 syncs it instead of answering « invalid episode ».
