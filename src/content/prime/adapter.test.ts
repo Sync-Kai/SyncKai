@@ -10,6 +10,10 @@ import {
   bumpkinDetailWidgets,
   bumpkinEpisodeGti,
   hydrationDocument,
+  INFINITY_CASTLE_COMPACT,
+  INFINITY_CASTLE_GTI,
+  INFINITY_CASTLE_TITLE,
+  infinityCastleDetail,
   SEEN_AT,
 } from './fixtures';
 import {
@@ -130,6 +134,71 @@ describe('episodeInfoFromPrime', () => {
       displayedEpisodeNumber: 1,
       episodeTitle: null,
     });
+  });
+});
+
+describe('film (relevé du 2026-12-03 : La Forteresse infinie I, trace watch-page puis episode-unidentified)', () => {
+  const MOVIE_PAGE = `/region/eu/detail/${INFINITY_CASTLE_COMPACT}`;
+  const MOVIE_URL = `https://www.primevideo.com${MOVIE_PAGE}`;
+
+  function movieTitle(genres?: readonly string[]): PrimeTitle {
+    const reduced = reducePrimeDetail(infinityCastleDetail(genres));
+    if (!reduced) throw new Error('fixture invalide');
+    return reduced;
+  }
+
+  // Lecteur : `entityId` = GTI du film, sans titre de série, saison ni numéro d'épisode
+  function movieCatalog(): ReceivedCatalog {
+    const entry = reducePrimeCatalog({ resources: { catalogMetadataV2: { catalog: { type: 'MOVIE', title: INFINITY_CASTLE_TITLE } } } }, INFINITY_CASTLE_GTI, SEEN_AT);
+    if (!entry) throw new Error('fixture invalide');
+    return { ...entry, path: MOVIE_PAGE };
+  }
+
+  it('film en lecture sur sa page de détail : page du film retrouvée par son GTI, épisode 1, format film, année 2025', () => {
+    const film = movieTitle();
+    const entry = movieCatalog();
+    const found = titleForEpisode(entry, [entry.id], [film], [], film);
+    expect(found?.seasonGti).toBe(INFINITY_CASTLE_GTI);
+    expect(episodeInfoFromPrime(entry, [entry.id], found, MOVIE_URL)).toEqual({
+      platform: 'prime',
+      episodeId: INFINITY_CASTLE_GTI,
+      seriesId: null,
+      seriesSlug: null,
+      animeTitle: INFINITY_CASTLE_TITLE,
+      seasonNumber: null,
+      seasonTitle: null,
+      seasonEpisodeNumber: 1,
+      displayedEpisodeNumber: 1,
+      episodeTitle: null,
+      url: `https://www.primevideo.com/detail/${INFINITY_CASTLE_COMPACT}`,
+      primeAnime: 'anime',
+      signals: { seasonYear: 2025, format: 'movie' },
+    });
+  });
+
+  it('page de détail du film (avant la lecture) : le film, sans saison ni nombre d’épisodes', () => {
+    expect(seriesInfoFromPrime(movieTitle(), INFINITY_CASTLE_COMPACT)).toEqual({
+      seriesId: INFINITY_CASTLE_COMPACT,
+      seriesSlug: null,
+      seriesTitle: INFINITY_CASTLE_TITLE,
+      seasonNumber: null,
+      seasonTitle: null,
+      seasonEpisodeCount: null,
+      primeAnime: 'anime',
+      signals: { seasonYear: 2025, format: 'movie' },
+    });
+  });
+
+  it('film hors anime (aucun genre d’animation) : rien envoyé ni affiché', () => {
+    const film = movieTitle(['av_genre_action', 'av_genre_fantasy']);
+    const entry = movieCatalog();
+    expect(episodeInfoFromPrime(entry, [entry.id], titleForEpisode(entry, [entry.id], [film], [], film), MOVIE_URL)).toBeNull();
+    expect(seriesInfoFromPrime(film, INFINITY_CASTLE_COMPACT)).toBeNull();
+  });
+
+  it('autre film lancé depuis la page (GTI absent de la page) : jamais la page affichée', () => {
+    const other = { ...movieCatalog(), id: 'amzn1.dv.gti.00000000-0000-4000-8000-000000000999' };
+    expect(titleForEpisode(other, [other.id], [movieTitle()], [], movieTitle())).toBeNull();
   });
 });
 

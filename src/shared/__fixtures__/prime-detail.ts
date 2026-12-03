@@ -140,3 +140,64 @@ export function bumpkinDetailWidgets(playing: number, episodes = 4): Record<stri
     },
   };
 }
+
+// ─── Film (relevé du 2026-12-03, profil français, région eu) ──────────────
+
+/** Demon Slayer: Kimetsu no Yaiba La Forteresse infinie I (GTI et GTI compact relevés) */
+export const INFINITY_CASTLE_GTI = 'amzn1.dv.gti.cf16c3ee-07f4-4987-87d6-8329d6116776';
+export const INFINITY_CASTLE_COMPACT = '0REZ47ICHK0ZBU6MF0R6WSBH4M';
+export const INFINITY_CASTLE_TITLE = 'Demon Slayer: Kimetsu no Yaiba La Forteresse infinie I';
+
+/**
+ * Réponse JSON de `/region/eu/detail/0REZ47ICHK0ZBU6MF0R6WSBH4M` vue par une navigation SPA, réduite aux champs du
+ * catalogue (aucun identifiant de compte, de session, de requête ni de télémétrie) : saisons et épisodes VIDES, le film
+ * est la page elle-même (`pageTitleId`). `genres` : identifiants à substituer (film hors anime).
+ */
+export function infinityCastleDetail(genres: readonly string[] = ['av_genre_anime', 'av_genre_action', 'av_genre_fantasy']): Record<string, unknown> {
+  const gti = INFINITY_CASTLE_GTI;
+  const title = INFINITY_CASTLE_TITLE;
+  return {
+    head: { routingType: 'VOD_DP', pageMetadata: { pageType: 'ATVDetail', subPageType: 'Movie' }, title: `Prime Video: ${title}` },
+    body: {
+      routingType: 'VOD_DP',
+      atf: {
+        state: {
+          pageTitleId: gti,
+          detail: {
+            detail: {},
+            headerDetail: {
+              [gti]: {
+                title,
+                catalogId: gti,
+                duration: 9281,
+                entityType: 'Movie',
+                genres: genres.map((id) => ({ id, text: id })),
+                releaseDate: '17 sept. 2025',
+                releaseYear: 2025,
+                runtime: '2 h 34 min',
+                titleType: 'movie',
+              },
+            },
+            btfMoreDetails: {},
+          },
+          seasons: {},
+          episodeList: {},
+          self: { [gti]: { compactGTI: INFINITY_CASTLE_COMPACT, gti, isLaunched: true, titleType: 'movie' } },
+          pageContext: { pageTitleId: gti, pageType: 'ATVDetail', subPageType: 'Movie' },
+        },
+      },
+      btf: {
+        state: {
+          pageTitleId: gti,
+          detail: {
+            detail: { [gti]: { title, duration: 9281, entityType: 'Movie', releaseYear: 2025, titleType: 'movie' } },
+            headerDetail: {},
+            btfMoreDetails: { [gti]: { title, catalogId: gti, duration: 9281, entityType: 'Movie', genres: genres.slice(0, 1).map((id) => ({ id, text: id })), releaseYear: 2025, titleType: 'movie' } },
+          },
+          seasons: {},
+          episodeList: {},
+        },
+      },
+    },
+  };
+}
