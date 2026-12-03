@@ -271,7 +271,7 @@ describe('justifications Chrome Web Store (docs/store/permissions.md)', () => {
 });
 
 /**
- * Groupes de données du compte ajoutés en 2.5.0 (`name` dans ACCOUNT_STORES, account-keys.ts) et le terme qui les nomme
+ * Groupes de données du compte depuis la 2.5.0 (`name` dans ACCOUNT_STORES, account-keys.ts) et le terme qui les nomme
  * dans la section anglaise de PRIVACY.md, version de référence de la politique du Chrome Web Store et d'AMO (SEC-01)
  */
 const PRIVACY_TERMS: Readonly<Record<string, string>> = {
@@ -279,7 +279,26 @@ const PRIVACY_TERMS: Readonly<Record<string, string>> = {
   'reco-batch': 'last suggestions',
   'reco-dismissed': 'suggestions you turned down',
   'dormant-keep': 'Dormant series',
+  'dormant-job': 'the last “Pause”',
   'activity-history': 'Stats activity history',
+};
+
+/**
+ * Groupes sans terme propre, avec la raison : ceux d'avant la 2.5.0, décrits par les puces générales de « Stored data »,
+ * et les marques « vu » de la barre d'état (horodatages sans donnée du compte). Tout nouveau groupe va dans PRIVACY_TERMS
+ */
+const PRIVACY_EXEMPT: Readonly<Record<string, string>> = {
+  'anilist-session': 'tokens and profile (AniList and MyAnimeList accounts, caches)',
+  'mal-session': 'tokens and profile (AniList and MyAnimeList accounts, caches)',
+  compare: 'last AniList ↔ MyAnimeList comparison',
+  'history-import': 'history import preview',
+  reviews: 'recent sync history, episodes to review',
+  'status-bar': 'two timestamps, no account data',
+  'weekly-syncs': 'number of episodes synced this week',
+  'watching-cache': 'caches (“Watching” list)',
+  'sync-queue': 'queue of pending syncs, series to rate, declined rewatches',
+  'platform-links': 'links to the series pages',
+  airing: 'caches (airing schedule)',
 };
 
 /**
@@ -306,5 +325,12 @@ describe('politique de confidentialité (PRIVACY.md)', () => {
       return english.includes(term) ? [] : [`${group} : « ${term} » absent de la section anglaise`];
     });
     expect(missing).toEqual([]);
+  });
+
+  it('SEC-01 : chaque groupe de données du compte a son terme dans PRIVACY_TERMS, sauf exemption explicite', () => {
+    const unnamed = ACCOUNT_GROUPS.filter((group) => group !== undefined && !(group in PRIVACY_TERMS) && !(group in PRIVACY_EXEMPT));
+    expect(unnamed).toEqual([]);
+    // Exemption périmée (groupe renommé ou retiré) : à retirer aussi
+    expect(Object.keys(PRIVACY_EXEMPT).filter((group) => !ACCOUNT_GROUPS.includes(group))).toEqual([]);
   });
 });
