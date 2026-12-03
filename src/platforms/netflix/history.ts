@@ -313,16 +313,28 @@ export function reduceNetflixShow(show: NetflixShowMetadata, completionPercentag
 /** Titres par message NETFLIX_IMPORT_TITLES = recherches AniList réunies dans UNE requête GraphQL (alias) */
 export const NETFLIX_TITLES_PER_REQUEST = ANILIST_SEARCHES_PER_REQUEST;
 
+/** Fiche AniList portant exactement le titre : structure comparée à la série lue quand AniList ne la lie pas (titleOnlyContradicted) */
+export interface NetflixTitleEntry {
+  format: string | null;
+  episodes: number | null;
+  /** Minutes par épisode */
+  duration: number | null;
+  /** Suite AniList (relation SEQUEL) : la numérotation de la plateforme peut s'y poursuivre */
+  sequel: boolean;
+}
+
 /**
  * Verdict du filtre pour un titre de l'historique (recherche AniList du titre affiché) :
  * - showIds : séries Netflix (/title/{id}) liées par les fiches trouvées ; la série lue doit en faire partie ;
- * - titleMatch : une fiche porte exactement ce titre (sans lien Netflix : « À vérifier », comme en direct).
+ * - titleMatch : une fiche porte exactement ce titre (sans lien Netflix : « À vérifier », comme en direct) ;
+ * - titleEntries : ces fiches au titre exact.
  * Ni l'un ni l'autre : pas un anime (ignoré en silence, aucune requête Netflix).
  */
 export interface NetflixTitleVerdict {
   title: string;
   showIds: string[];
   titleMatch: boolean;
+  titleEntries: NetflixTitleEntry[];
 }
 
 export interface NetflixTitlesPayload {
@@ -344,3 +356,39 @@ export const needsMetadata = (verdict: Pick<NetflixTitleVerdict, 'showIds' | 'ti
 /** Série lue gardée pour l'analyse : son identifiant est lié sur AniList, ou le titre correspond (vérification seulement) */
 export const keepsShow = (verdict: Pick<NetflixTitleVerdict, 'showIds' | 'titleMatch'>, show: Pick<NetflixShowMetadata, 'showId'>): boolean =>
   verdict.titleMatch || verdict.showIds.includes(show.showId);
+
+/** Durée d'épisode Netflix au-delà de laquelle une fiche au même titre est contredite (× sa durée AniList) */
+export const NETFLIX_DURATION_RATIO = 1.8;
+/** Épisodes de plus que la fiche tolérés (récapitulatif ou spécial comptés par la plateforme, comme SEASON_COUNT_TOLERANCE) */
+export const NETFLIX_EPISODE_TOLERANCE = 2;
+const SERIES_FORMATS: readonly string[] = ['TV', 'TV_SHORT', 'ONA'];
+
+/**
+ * Contradiction NETTE entre la série lue (saisons vues, numérotation de l'import) et une fiche au même titre :
+ * - format : série dont plusieurs épisodes sont vus contre un film AniList d'un épisode, ou film contre une série de plusieurs épisodes ;
+ * - numéro dans la saison (jamais le numéro absolu) au-delà des épisodes de la fiche + tolérance, sauf fiche suivie d'une
+ *   suite (numérotation continue ou saison Netflix réunissant plusieurs fiches : le résolveur s'en charge) ;
+ * - durée d'épisode Netflix au-delà de NETFLIX_DURATION_RATIO × celle de la fiche.
+ */
+function contradictsEntry(entry: NetflixTitleEntry, show: Pick<NetflixShowMetadata, 'type'>, seasons: readonly Pick<HistorySeason, 'seasonEpisodeNumber' | 'watchedCount' | 'signals'>[]): boolean {
+  const watched = seasons.reduce((sum, season) => sum + season.watchedCount, 0);
+  if (show.type === 'show' && watched > 1 && entry.format === 'MOVIE' && (entry.episodes ?? 1) <= 1) return true;
+  if (show.type === 'movie' && entry.format !== null && SERIES_FORMATS.includes(entry.format) && (entry.episodes ?? 0) > 1) return true;
+  const { episodes, duration } = entry;
+  if (!entry.sequel && episodes !== null && seasons.some((season) => (season.seasonEpisodeNumber ?? 0) > episodes + NETFLIX_EPISODE_TOLERANCE)) return true;
+  return duration !== null && duration > 0 && seasons.some((season) => (season.signals?.episodeMinutes ?? 0) > duration * NETFLIX_DURATION_RATIO);
+}
+
+/**
+ * Série gardée par le titre seul (AniList ne la lie pas) dont TOUTES les fiches au même titre sont nettement contredites par
+ * sa structure (série en prises de vues réelles au titre d'un anime : Alice in Borderland, Happiness) : pas un anime,
+ * comptée dans les titres ignorés au lieu d'une carte « À vérifier » (décision du 2026-12-03). Jamais de requête de plus.
+ */
+export function titleOnlyContradicted(
+  verdict: Pick<NetflixTitleVerdict, 'showIds' | 'titleEntries'>,
+  show: Pick<NetflixShowMetadata, 'showId' | 'type'>,
+  seasons: readonly Pick<HistorySeason, 'seasonEpisodeNumber' | 'watchedCount' | 'signals'>[],
+): boolean {
+  if (verdict.showIds.includes(show.showId) || verdict.titleEntries.length === 0) return false;
+  return verdict.titleEntries.every((entry) => contradictsEntry(entry, show, seasons));
+}

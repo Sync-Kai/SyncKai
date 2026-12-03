@@ -8,6 +8,7 @@ import {
   NETFLIX_TITLES_PER_REQUEST,
   readNetflixHistory,
   reduceNetflixShow,
+  titleOnlyContradicted,
   type NetflixTab,
   type NetflixTitleGroup,
   type NetflixTitleVerdict,
@@ -120,7 +121,7 @@ async function readNetflix(tabId: number, ctx: ReadContext): Promise<ReadOutcome
       return verdict !== undefined && needsMetadata(verdict);
     });
     update({ phase: 'shows', done: 0, total: kept.length });
-    const shows = new Map<string, NetflixShowMetadata>();
+    const shows = new Map<string, { show: NetflixShowMetadata; verdict: NetflixTitleVerdict }>();
     let ignored = groups.length - kept.length;
     for (const [index, group] of kept.entries()) {
       if (index > 0) await sleep(NETFLIX_SHOW_GAP_MS, ctx.signal);
@@ -130,14 +131,20 @@ async function readNetflix(tabId: number, ctx: ReadContext): Promise<ReadOutcome
       if (show === 'absent' || show === 'silent') return { kind: 'failed', error: t('crImport.read.error.noScript', sourceParams(netflixSource)), reloadTabId: tabId };
       const verdict = verdicts.get(group);
       // Série lue liée sur AniList (ou au même titre) ; deux titres de l'historique peuvent mener à la même série
-      if (show && verdict && keepsShow(verdict, show)) shows.set(show.showId, show);
+      if (show && verdict && keepsShow(verdict, show)) shows.set(show.showId, { show, verdict });
       else ignored++;
       update({ done: index + 1 });
     }
 
     const { completionPercentage, completionTrigger } = await getSettings();
     if (stopped()) return STOPPED;
-    const seasons = [...shows.values()].flatMap((show) => reduceNetflixShow(show, completionPercentage, completionTrigger));
+    const seasons = [...shows.values()].flatMap(({ show, verdict }) => {
+      const watched = reduceNetflixShow(show, completionPercentage, completionTrigger);
+      // Titre seul nettement contredit par la série (prises de vues réelles) : ignoré comme les titres sans fiche
+      if (watched.length === 0 || !titleOnlyContradicted(verdict, show, watched)) return watched;
+      ignored++;
+      return [];
+    });
     // Chiffres seulement : jamais de titre de l'historique dans le journal
     log.info(`Historique Netflix : ${rows.length} lignes, ${groups.length} titres, ${shows.size} séries gardées, ${seasons.length} saisons vues`);
     if (seasons.length === 0) return { kind: 'failed', error: null, reloadTabId: null, notice: tp('crImport.netflix.noAnime', groups.length) };
