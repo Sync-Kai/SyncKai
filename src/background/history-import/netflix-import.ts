@@ -15,11 +15,18 @@ import { getConnectedTrackers } from '../trackers';
 const log = createLogger('netflix-import');
 
 /** Verdict d'un titre d'après les fiches trouvées par sa recherche (pur, testé) */
-export function titleVerdict(title: string, media: readonly Pick<AniListMedia, 'titles' | 'externalLinkUrls'>[]): NetflixTitleVerdict {
+export function titleVerdict(title: string, media: readonly Pick<AniListMedia, 'titles' | 'externalLinkUrls' | 'format' | 'episodes' | 'duration' | 'relations'>[]): NetflixTitleVerdict {
   const showIds = [...new Set(media.flatMap((m) => m.externalLinkUrls.flatMap((url) => netflixShowIdInLink(url) ?? [])))];
   const key = normalizeTitle(title);
-  const titleMatch = key.length > 0 && media.some((m) => m.titles.some((candidate) => normalizeTitle(candidate) === key));
-  return { title, showIds, titleMatch };
+  const exact = key.length > 0 ? media.filter((m) => m.titles.some((candidate) => normalizeTitle(candidate) === key)) : [];
+  // Structure des fiches au titre exact : comparée à la série lue si AniList ne la lie pas (titleOnlyContradicted)
+  const titleEntries = exact.map((m) => ({
+    format: m.format,
+    episodes: m.episodes,
+    duration: m.duration ?? null,
+    sequel: m.relations.some((relation) => relation.relationType === 'SEQUEL' && relation.type === 'ANIME'),
+  }));
+  return { title, showIds, titleMatch: exact.length > 0, titleEntries };
 }
 
 /** NETFLIX_IMPORT_TITLES : verdict de chaque titre (une requête AniList de fond au plus, rien d'écrit) */
