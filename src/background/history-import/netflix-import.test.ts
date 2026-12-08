@@ -122,9 +122,9 @@ describe('NETFLIX_IMPORT_TITLES', () => {
     expect(result.ok && result.data[0]?.showIds).toEqual(['81301833']);
   });
 
-  it('20 titres : UNE requête allégée (alias s0..s19 ; ni couverture, ni idMal, ni dates, ni signaux inutiles)', async () => {
+  it('10 titres : UNE requête allégée (alias s0..s9 ; ni couverture, ni idMal, ni dates, ni signaux inutiles)', async () => {
     answer(() => []);
-    const titles = Array.from({ length: 20 }, (_, i) => `Titre ${i}`);
+    const titles = Array.from({ length: 10 }, (_, i) => `Titre ${i}`);
     expect(await checkNetflixTitles({ titles })).toMatchObject({ ok: true });
     expect(fakes.query).toHaveBeenCalledTimes(1);
     const [query, , variables] = fakes.query.mock.calls[0] ?? [];

@@ -204,11 +204,11 @@ describe('lecture Netflix depuis le fichier', () => {
     expect(titles).toEqual([[0, 5], [5, 5], [5, 6], [6, 6]]);
   });
 
-  it('25 titres : 2 messages au service worker (20 + 5)', async () => {
+  it('25 titres : 3 messages au service worker (10 + 10 + 5)', async () => {
     const { searched } = browser({});
     const rows = Array.from({ length: 25 }, (_, i) => `"Série ${i}: Saison 1: Épisode 1","12/1/26"`);
     await read(new Blob([['Title,Date', ...rows, ''].join('\n')]));
-    expect(searched.map((titles) => titles.length)).toEqual([20, 5]);
+    expect(searched.map((titles) => titles.length)).toEqual([10, 10, 5]);
   });
 
   it('autre fichier, ou fichier trop gros : erreur, rien n’est demandé', async () => {

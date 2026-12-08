@@ -15,8 +15,8 @@ import { withSignals } from '../../shared/match-signals';
 // Budget de requêtes (≈ 300 titres distincts dans un historique de 1 900 lignes) :
 // 1. lignes : clics sur « Voir plus » du site (6 lignes par clic sur /settings/viewed, ≈ 20 sur l'ancienne page ; au plus
 //    un clic toutes les 500 ms, Netflix répond en ≈ 140 ms onglet visible), aucune requête de SyncKai ;
-// 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST (20) titres par requête GraphQL allégée (alias,
-//    background/anilist/media.ts › searchNetflixFilter) → 15 allers-retours pour 300 titres, mais AniList compte chaque alias
+// 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST (10) titres par requête GraphQL allégée (alias,
+//    background/anilist/media.ts › searchNetflixFilter) → 30 allers-retours pour 300 titres, mais AniList compte chaque alias
 //    comme une requête : 300 du quota de fond (≈ 15 min à 20 par minute en mode dégradé), résultats gardés 10 min à part ;
 // 3. métadonnées Netflix : une requête par série gardée (lien AniList vers Netflix, ou titre identique), espacées ;
 // 4. analyse : le résolveur de la synchro en direct, saison par saison (recherche du titre anglais, souvent déjà en cache).
@@ -314,9 +314,10 @@ export function reduceNetflixShow(show: NetflixShowMetadata, completionPercentag
 
 /**
  * Titres par message NETFLIX_IMPORT_TITLES = recherches AniList réunies dans UNE requête GraphQL allégée (alias,
- * searchNetflixFilter) : ≈ 19 points par recherche → 380 du plafond AniList de 500 (non mesuré, voir anilist/media.test.ts)
+ * searchNetflixFilter) : chaque alias coûte une place du quota de fond (20 par minute en mode dégradé) ; 10 = deux lots par
+ * minute, une requête isolée (vérification des sorties) ne fait plus attendre une minute entière (relevé du 2026-12-08 : 120 s)
  */
-export const NETFLIX_TITLES_PER_REQUEST = 20;
+export const NETFLIX_TITLES_PER_REQUEST = 10;
 
 /** Fiche AniList portant exactement le titre : structure comparée à la série lue quand AniList ne la lie pas (titleOnlyContradicted) */
 export interface NetflixTitleEntry {

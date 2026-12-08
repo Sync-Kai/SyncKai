@@ -241,7 +241,7 @@ export async function searchAnimeBatch(searches: readonly string[], lane: Reques
 /**
  * Champs lus par le filtre de l'import Netflix (history-import/netflix-import.ts › titleVerdict) et rien d'autre : titres,
  * format, épisodes, durée, liens, relations. `node { id type }` : parseMedia écarte une relation sans identifiant (la suite
- * SEQUEL serait perdue). Complexité ≈ 19 par recherche (modèle de media.test.ts, non mesurée en vrai) → 20 titres = 380.
+ * SEQUEL serait perdue). Complexité ≈ 19 par recherche (modèle de media.test.ts, non mesurée en vrai ; 20 alias acceptés par AniList le 2026-12-08) → 10 titres = 190.
  */
 export const NETFLIX_FILTER_FIELDS = /* GraphQL */ `
   id
