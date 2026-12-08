@@ -3,7 +3,7 @@ import { t, tp } from '../../i18n';
 import { MAX_NETFLIX_CSV_BYTES } from '../../platforms/netflix/history-csv';
 import type { NetflixTitleVerdict } from '../../platforms/netflix/history';
 import { onePieceShow, ranmaShow } from '../../shared/__fixtures__/netflix-history';
-import { netflixSource, readNetflixFile, sideBySideBounds } from './netflix';
+import { netflixSource, NETFLIX_REOPEN_MAX, readNetflixFile, sideBySideBounds } from './netflix';
 import { sourceParams } from './source';
 import { isTargetPage } from '../../platforms/target-pages';
 
@@ -121,16 +121,20 @@ describe('lecture Netflix depuis le fichier', () => {
     const executeScript = vi.fn((injection: { target: { tabId: number }; args: unknown[] }) => {
       const [op, , movieId] = injection.args;
       shows.push(`${injection.target.tabId}:${String(op)}:${String(movieId)}`);
-      return Promise.resolve([{ result: [ranmaShow(), onePieceShow(true)].find((show) => show.showId === movieId) ?? null }]);
+      return Promise.resolve<{ result: unknown }[]>([{ result: [ranmaShow(), onePieceShow(true)].find((show) => show.showId === movieId) ?? null }]);
     });
     const windows = { getCurrent: vi.fn(), create: vi.fn(), update: vi.fn() };
-    vi.stubGlobal('chrome', { runtime: { sendMessage }, scripting: { executeScript }, windows, tabs: { get: vi.fn(), query: vi.fn() } });
-    return { searched, shows, sendMessage, executeScript, windows };
+    const tabs = { get: vi.fn(), query: vi.fn(), create: vi.fn() };
+    vi.stubGlobal('chrome', { runtime: { sendMessage }, scripting: { executeScript }, windows, tabs });
+    return { searched, shows, sendMessage, executeScript, windows, tabs };
   }
 
   const read = (file: Blob) => readNetflixFile(NETFLIX_TAB, file, { signal: new AbortController().signal, progress: () => undefined });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   it('lien AniList que Netflix renvoie vers une autre série (relevé du 2026-12-08 : Ranma ½ 81301833 → 81171925, 6 positions) : la série renvoyée est gardée', async () => {
     const { executeScript } = browser({ 'Ranma ½': { showIds: ['81301833'] } });
@@ -203,5 +207,85 @@ describe('lecture Netflix depuis le fichier', () => {
     browser({ 'Alice in Borderland': { titleMatch: true } });
     const outcome = await read(new Blob(['Title,Date\n"Alice in Borderland: Saison 1: Épisode 1","11/30/26"\n']));
     expect(outcome).toMatchObject({ kind: 'failed', error: null, notice: expect.stringContaining(tp('crImport.netflix.unlinked', 1)) });
+  });
+  // ─── Onglet Netflix fermé pendant la lecture des séries (relevé du 2026-12-08 : fermé pendant le filtre AniList → « interrompue ») ───
+
+  const REOPENED_TAB = 10;
+  const RANMA_CSV = 'Title,Date\n"Ranma ½: Saison 1: Épisode 5","12/3/26"\n';
+  const closed = (tabId: number) => Promise.reject(new Error(`No tab with id: ${tabId}.`));
+
+  /** Onglet du lancement fermé (executeScript et tabs.get refusés) ; onglets suivants : `answers` (null = Ranma ½) puis la série */
+  function closedTab(answers: unknown[] = []) {
+    const mocks = browser({ 'Ranma ½': { showIds: ['81301833'] } });
+    mocks.executeScript.mockImplementation((injection: { target: { tabId: number }; args: unknown[] }) => {
+      if (injection.target.tabId === NETFLIX_TAB) return closed(NETFLIX_TAB);
+      const answer = answers.length > 0 ? answers.shift() : null;
+      return Promise.resolve([{ result: answer ?? (injection.args[2] === '81301833' ? ranmaShow() : null) }]);
+    });
+    mocks.tabs.get.mockImplementation((tabId: number) => (tabId === NETFLIX_TAB ? closed(tabId) : Promise.resolve({ id: tabId, status: 'complete' })));
+    mocks.tabs.create.mockResolvedValue({ id: REOPENED_TAB });
+    return mocks;
+  }
+
+  /** Lecture menée à son terme sous minuteries simulées (attentes de l'onglet rouvert, écarts entre séries) */
+  async function settle<T>(promise: Promise<T>): Promise<T> {
+    let finished = false;
+    void promise.finally(() => (finished = true));
+    while (!finished) await vi.advanceTimersByTimeAsync(250);
+    return promise;
+  }
+
+  it('onglet fermé avant les séries : rouvert en arrière-plan, la même série redemandée, lecture terminée', async () => {
+    vi.useFakeTimers();
+    const { tabs, executeScript } = closedTab();
+    const outcome = await settle(read(new Blob([RANMA_CSV])));
+    expect(outcome).toMatchObject({ kind: 'done', history: { seasons: [{ seriesId: '81301833', seasonNumber: 1, episodeNumber: 5 }] } });
+    expect(tabs.create).toHaveBeenCalledTimes(1);
+    expect(tabs.create).toHaveBeenCalledWith({ url: netflixSource.home, active: false });
+    expect(executeScript.mock.calls.map(([injection]) => `${injection.target.tabId}:${String(injection.args[2])}`)).toEqual(['9:81301833', '10:81301833']);
+  });
+
+  it('onglet rouvert encore en chargement, puis script de contenu pas encore prêt (absent) : attendu, lecture terminée', async () => {
+    vi.useFakeTimers();
+    const { tabs } = closedTab(['absent']);
+    const statuses = ['loading', 'complete'];
+    tabs.get.mockImplementation((tabId: number) => (tabId === NETFLIX_TAB ? closed(tabId) : Promise.resolve({ id: tabId, status: statuses.length > 1 ? statuses.shift() : statuses[0] })));
+    const outcome = await settle(read(new Blob([RANMA_CSV])));
+    expect(outcome).toMatchObject({ kind: 'done', history: { seasons: [{ seriesId: '81301833', seasonNumber: 1, episodeNumber: 5 }] } });
+    expect(tabs.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('onglet toujours ouvert mais injection refusée (parti de netflix.com) : interrompue, rien n’est rouvert', async () => {
+    vi.useFakeTimers();
+    const { tabs } = closedTab();
+    tabs.get.mockResolvedValue({ id: NETFLIX_TAB, status: 'complete' });
+    expect(await settle(read(new Blob([RANMA_CSV])))).toEqual({ kind: 'failed', error: t('crImport.read.error.interrupted'), reloadTabId: null });
+    expect(tabs.create).not.toHaveBeenCalled();
+  });
+
+  it('« Arrêter » pendant le chargement de l’onglet rouvert : arrêtée', async () => {
+    vi.useFakeTimers();
+    const { tabs } = closedTab();
+    tabs.get.mockImplementation((tabId: number) => (tabId === NETFLIX_TAB ? closed(tabId) : Promise.resolve({ id: tabId, status: 'loading' })));
+    const controller = new AbortController();
+    const outcome = readNetflixFile(NETFLIX_TAB, new Blob([RANMA_CSV]), { signal: controller.signal, progress: () => undefined });
+    for (let tick = 0; tick < 40 && tabs.create.mock.calls.length === 0; tick++) await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(2_000);
+    controller.abort();
+    expect(await settle(outcome)).toEqual({ kind: 'stopped' });
+  });
+
+  it('onglet rouvert refermé encore et encore : rouvert au plus NETFLIX_REOPEN_MAX fois, puis interrompue', async () => {
+    vi.useFakeTimers();
+    const { tabs, executeScript } = closedTab();
+    let next = REOPENED_TAB;
+    tabs.create.mockImplementation(() => Promise.resolve({ id: next++ }));
+    executeScript.mockImplementation((injection: { target: { tabId: number } }) => closed(injection.target.tabId));
+    // Onglet rouvert : chargé, puis fermé dès qu'on l'utilise
+    const seen = new Set<number>();
+    tabs.get.mockImplementation((tabId: number) => (tabId === NETFLIX_TAB || seen.has(tabId) ? closed(tabId) : (seen.add(tabId), Promise.resolve({ id: tabId, status: 'complete' }))));
+    expect(await settle(read(new Blob([RANMA_CSV])))).toEqual({ kind: 'failed', error: t('crImport.read.error.interrupted'), reloadTabId: null });
+    expect(NETFLIX_REOPEN_MAX).toBe(2);
+    expect(tabs.create).toHaveBeenCalledTimes(NETFLIX_REOPEN_MAX);
   });
 });

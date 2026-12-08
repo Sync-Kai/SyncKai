@@ -37,6 +37,13 @@ const NETFLIX_SHOW_GAP_MS = 700;
 const NETFLIX_SILENT_MS = 20_000;
 /** Nouvelles tentatives du filtre AniList (quota, réseau) avant d'abandonner */
 const NETFLIX_TITLES_RETRY_MS = [5_000, 15_000] as const;
+/** Onglet Netflix fermé pendant la lecture des séries : rouvert en arrière-plan au plus ce nombre de fois par lecture */
+export const NETFLIX_REOPEN_MAX = 2;
+/** Chargement de l'onglet rouvert attendu au plus ce délai, vérifié à cet intervalle */
+const NETFLIX_REOPEN_WAIT_MS = 30_000;
+const NETFLIX_REOPEN_POLL_MS = 500;
+/** Onglet rouvert : réponses 'absent' tolérées (une par intervalle) le temps que son script de contenu s'installe */
+const NETFLIX_REOPEN_ABSENT_TRIES = 10;
 
 /**
  * Onglet Netflix piloté par scripting.executeScript (fonction autonome netflixTabOp, monde isolé de l'extension) : aucun
@@ -127,6 +134,27 @@ async function loadNetflixShow(tab: ReturnType<typeof netflixTab>, group: Pick<N
   return null;
 }
 
+/** Onglet encore ouvert ? (executeScript refusé : fermé, ou parti de netflix.com) */
+async function tabExists(tabId: number): Promise<boolean> {
+  try {
+    await chrome.tabs.get(tabId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Page d'historique rouverte en arrière-plan (aucune permission), attendue jusqu'à son chargement (borné) ; null : arrêt */
+async function reopenNetflixTab(signal: AbortSignal): Promise<number | null> {
+  const { id } = await chrome.tabs.create({ url: netflixSource.home, active: false });
+  if (id === undefined) throw new Error('Onglet Netflix rouvert sans identifiant');
+  for (let waited = 0; waited < NETFLIX_REOPEN_WAIT_MS; waited += NETFLIX_REOPEN_POLL_MS) {
+    if (signal.aborted || (await chrome.tabs.get(id)).status === 'complete') break;
+    await sleep(NETFLIX_REOPEN_POLL_MS, signal);
+  }
+  return signal.aborted ? null : id;
+}
+
 type NetflixProgress = Extract<ReadProgress, { kind: 'netflix' }>;
 /** `viaLink` : identifiant lié sur AniList demandé tel quel (fichier) ; Netflix peut renvoyer une autre série (identifiant d'une autre région) */
 type ShowCandidate = Pick<NetflixTitleGroup, 'movieIds'> & { verdict: NetflixTitleVerdict; viaLink?: boolean };
@@ -163,22 +191,46 @@ async function filterTitles(titles: readonly string[], ctx: ReadContext, update:
  * titres déjà écartés ; `countMissing` : une série introuvable compte parmi eux (lecture de la page : titre de l'historique).
  */
 async function readShows(
-  tabId: number,
+  firstTabId: number,
   candidates: readonly ShowCandidate[],
   ctx: ReadContext,
   update: (patch: Partial<NetflixProgress>) => void,
   read: { items: number; pages: number; partial: boolean; ignored: number; countMissing: boolean; titles: number; moreUnrecognized?: boolean; notice?: string },
 ): Promise<ReadOutcome> {
   const stopped = (): boolean => ctx.signal.aborted;
-  const tab = netflixTab(tabId);
+  let tabId = firstTabId;
+  let tab = netflixTab(tabId);
+  let reopened = 0;
+  let absentTries = 0;
   update({ phase: 'shows', done: 0, total: candidates.length });
   const shows = new Map<string, { show: NetflixShowMetadata; verdict: NetflixTitleVerdict }>();
   let ignored = read.ignored;
   for (const [index, candidate] of candidates.entries()) {
     if (index > 0) await sleep(NETFLIX_SHOW_GAP_MS, ctx.signal);
     if (stopped()) return STOPPED;
-    const show = await loadNetflixShow(tab, candidate);
-    if (stopped()) return STOPPED;
+    let show: Awaited<ReturnType<typeof loadNetflixShow>>;
+    for (;;) {
+      try {
+        show = await loadNetflixShow(tab, candidate);
+      } catch (error: unknown) {
+        // Onglet fermé (fichier : pendant le filtre AniList) : rouvert en arrière-plan, la même série redemandée ; ouvert mais refusé → interrompue
+        if (stopped() || reopened >= NETFLIX_REOPEN_MAX || (await tabExists(tabId))) throw error;
+        reopened++;
+        log.info(`Onglet Netflix fermé pendant la lecture des séries : rouvert (${reopened}/${NETFLIX_REOPEN_MAX})`);
+        const next = await reopenNetflixTab(ctx.signal);
+        if (next === null) return STOPPED;
+        tabId = next;
+        tab = netflixTab(tabId);
+        absentTries = NETFLIX_REOPEN_ABSENT_TRIES;
+        continue;
+      }
+      if (stopped()) return STOPPED;
+      if (show !== 'absent' || absentTries === 0) break;
+      absentTries--;
+      await sleep(NETFLIX_REOPEN_POLL_MS, ctx.signal);
+      if (stopped()) return STOPPED;
+    }
+    absentTries = 0;
     if (show === 'absent' || show === 'silent') return { kind: 'failed', error: t('crImport.read.error.noScript', sourceParams(netflixSource)), reloadTabId: tabId };
     // Série lue liée sur AniList (ou au même titre) ; deux titres de l'historique peuvent mener à la même série
     // Fichier : la série renvoyée pour un lien AniList est gardée même sous un autre identifiant (relevé : Ranma ½ 81301833 → 81171925), liée comme telle
