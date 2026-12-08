@@ -210,3 +210,31 @@ describe('client AniList : pénalité d’un 429 au-delà de 20 s', () => {
     expect(aniListBudget.cooldownLeft()).toBe(30_000);
   });
 });
+
+describe('client AniList : coût d’une requête à alias (chaque champ de premier niveau compté par AniList)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-12-08T12:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  // Dernier bloc du fichier : la pénalité du 429 reste dans le budget partagé du module
+  it('coût transmis au budget partagé (1 par défaut), y compris pour la nouvelle tentative après un 429', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(200, { data: { ok: true } }))
+      .mockResolvedValueOnce(json(429, { errors: [{ message: 'Too Many Requests.' }] }, { 'Retry-After': '0' }))
+      .mockResolvedValueOnce(json(200, { data: { ok: true } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const acquire = vi.spyOn(aniListBudget, 'acquire');
+    await anilistPublicQuery('query { ok }', isAny);
+    const batch = anilistPublicQuery('query { a: ok b: ok }', isAny, {}, 'background', 20);
+    await vi.advanceTimersByTimeAsync(70_000);
+    await expect(batch).resolves.toEqual({ ok: true });
+    expect(acquire.mock.calls).toEqual([['interactive', 1], ['background', 20], ['background', 20]]);
+  });
+});

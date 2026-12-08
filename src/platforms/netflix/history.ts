@@ -16,8 +16,8 @@ import { withSignals } from '../../shared/match-signals';
 // 1. lignes : clics sur « Voir plus » du site (6 lignes par clic sur /settings/viewed, ≈ 20 sur l'ancienne page ; au plus
 //    un clic toutes les 500 ms, Netflix répond en ≈ 140 ms onglet visible), aucune requête de SyncKai ;
 // 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST (20) titres par requête GraphQL allégée (alias,
-//    background/anilist/media.ts › searchNetflixFilter) → 15 requêtes de fond pour 300 titres (moins d'une minute à 20
-//    requêtes de fond par minute), résultats gardés 10 min à part (jamais dans le cache du catalogue) ;
+//    background/anilist/media.ts › searchNetflixFilter) → 15 allers-retours pour 300 titres, mais AniList compte chaque alias
+//    comme une requête : 300 du quota de fond (≈ 15 min à 20 par minute en mode dégradé), résultats gardés 10 min à part ;
 // 3. métadonnées Netflix : une requête par série gardée (lien AniList vers Netflix, ou titre identique), espacées ;
 // 4. analyse : le résolveur de la synchro en direct, saison par saison (recherche du titre anglais, souvent déjà en cache).
 

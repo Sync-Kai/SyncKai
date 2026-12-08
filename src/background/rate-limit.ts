@@ -124,6 +124,12 @@ export interface BudgetClock {
  * cours ou toute récente, quota de fond de la minute épuisé (backgroundQuota de la dernière limite lue), ou réserve
  * interactive annoncée par l'API atteinte. Une tâche peut réserver sa place avant de verrouiller une fiche
  * (reserveBackground) : sa requête la consomme ensuite sans attendre.
+ *
+ * Coût d'une requête : AniList compte chaque champ de premier niveau (alias) d'un document GraphQL comme une requête
+ * (mesuré le 2026-12-08 en mode dégradé, limite 30 : 1 recherche → 29 restantes, 20 alias → 9, 20 alias aussitôt après → 429).
+ * Une requête de coût c compte c unités dans la minute et dans le décompte des restantes ; elle part quand c unités tiennent
+ * dans le quota de fond et que les restantes moins c laissent la réserve interactive. Coût plafonné au quota pour ces deux
+ * règles : une requête plus coûteuse que le quota part dès que la minute est vide (jamais bloquée pour de bon).
  */
 export class RequestBudget {
   private backgroundStarts: number[] = [];
@@ -144,16 +150,18 @@ export class RequestBudget {
     this.clock = clock;
   }
 
-  /** Attente avant qu'une requête de fond puisse partir (0 : tout de suite) */
-  backgroundWait(now: number = this.clock.now()): number {
+  /** Attente avant qu'une requête de fond de coût `cost` puisse partir (0 : tout de suite) */
+  backgroundWait(now: number = this.clock.now(), cost = 1): number {
     this.backgroundStarts = this.backgroundStarts.filter((at) => at > now - WINDOW_MS);
     const waits = [this.cooldownUntil - now];
     if (this.interactiveInFlight > 0) waits.push(INTERACTIVE_GRACE_MS);
     else waits.push(this.lastInteractiveAt + INTERACTIVE_GRACE_MS - now);
     // Quota dépassé (limite abaissée entre-temps : 45 départs puis 20 autorisés) : attente jusqu'à ce qu'assez de départs sortent de la minute
     const quota = this.backgroundPerMinute();
-    if (this.backgroundStarts.length >= quota) waits.push(this.backgroundStarts[this.backgroundStarts.length - quota] + WINDOW_MS - now);
-    if (this.remaining && now < this.remaining.until && this.remaining.value <= INTERACTIVE_RESERVE) waits.push(this.remaining.until - now);
+    const units = Math.min(Math.max(1, cost), quota);
+    const starts = this.backgroundStarts;
+    if (starts.length + units > quota) waits.push(starts[starts.length - quota + units - 1] + WINDOW_MS - now);
+    if (this.remaining && now < this.remaining.until && this.remaining.value - units < INTERACTIVE_RESERVE) waits.push(this.remaining.until - now);
     return Math.max(0, ...waits);
   }
 
@@ -162,9 +170,9 @@ export class RequestBudget {
     return backgroundQuota(this.limit);
   }
 
-  /** Attente estimée d'une requête de fond (null : elle peut partir tout de suite) */
-  backgroundWaitEstimate(now: number = this.clock.now()): BudgetWait | null {
-    const wait = this.backgroundWait(now);
+  /** Attente estimée d'une requête de fond de coût `cost` (null : elle peut partir tout de suite) */
+  backgroundWaitEstimate(now: number = this.clock.now(), cost = 1): BudgetWait | null {
+    const wait = this.backgroundWait(now, cost);
     if (wait <= 0) return null;
     const cooldown = this.cooldownUntil - now;
     if (cooldown >= wait) return { reason: 'rate-limit', until: this.cooldownUntil };
@@ -185,11 +193,12 @@ export class RequestBudget {
   /**
    * Réserve une place. Interactive : immédiat (la pénalité est gérée par l'appelant, voir cooldownLeft) ;
    * renvoie la fonction à appeler une fois la réponse reçue. Fond : attend que le budget le permette.
+   * `cost` : champs de premier niveau (alias) du document GraphQL, 1 pour une requête ordinaire.
    */
-  async acquire(lane: RequestLane): Promise<() => void> {
+  async acquire(lane: RequestLane, cost = 1): Promise<() => void> {
     if (lane === 'interactive') {
       this.interactiveInFlight++;
-      this.consume();
+      this.consume(cost);
       let released = false;
       return () => {
         if (released) return;
@@ -198,9 +207,9 @@ export class RequestBudget {
         this.lastInteractiveAt = this.clock.now();
       };
     }
-    // Place déjà réservée par la tâche (et comptée) : la requête part aussitôt, hors pénalité 429
-    if (this.takePrepaid(this.clock.now())) return () => undefined;
-    await this.waitBackgroundTurn();
+    // Place déjà réservée par la tâche (et comptée, coût 1) : la requête part aussitôt, hors pénalité 429
+    if (cost <= 1 && this.takePrepaid(this.clock.now())) return () => undefined;
+    await this.waitBackgroundTurn(cost);
     return () => undefined;
   }
 
@@ -222,16 +231,16 @@ export class RequestBudget {
   }
 
   /** Attend que le budget permette une requête de fond, puis la compte (minute glissante, X-RateLimit-Remaining) */
-  private async waitBackgroundTurn(): Promise<void> {
+  private async waitBackgroundTurn(cost = 1): Promise<void> {
     // Attente longue signalée aux tâches (pause visible), estimation mise à jour si elle change, fin signalée au départ
     let notified: BudgetWait | null = null;
     const waitingSince = this.clock.now();
     let notifiedAt = 0;
     for (;;) {
       const now = this.clock.now();
-      const estimate = this.backgroundWaitEstimate(now);
+      const estimate = this.backgroundWaitEstimate(now, cost);
       if (estimate === null) break;
-      const wait = this.backgroundWait(now);
+      const wait = this.backgroundWait(now, cost);
       const changed = notified === null || notified.reason !== estimate.reason || (notified.until === null) !== (estimate.until === null) || Math.abs((notified.until ?? 0) - (estimate.until ?? 0)) > 1_000;
       // Renvoyée toutes les 10 s même inchangée : signe de vie de la tâche qui attend
       if ((notified !== null || wait > WAIT_NOTICE_MS || now - waitingSince >= WAIT_NOTICE_MS) && (changed || now - notifiedAt >= WAIT_REFRESH_MS)) {
@@ -242,8 +251,9 @@ export class RequestBudget {
       await this.clock.sleep(Math.min(wait, MAX_POLL_MS));
     }
     if (notified !== null) this.emit(null);
-    this.backgroundStarts.push(this.clock.now());
-    this.consume();
+    const startedAt = this.clock.now();
+    for (let i = 0; i < Math.max(1, cost); i++) this.backgroundStarts.push(startedAt);
+    this.consume(cost);
   }
 
   /**
@@ -267,8 +277,8 @@ export class RequestBudget {
     for (const listener of this.waitListeners) listener(wait);
   }
 
-  private consume(): void {
-    if (this.remaining && this.remaining.value > 0) this.remaining.value--;
+  private consume(cost = 1): void {
+    if (this.remaining) this.remaining.value = Math.max(0, this.remaining.value - Math.max(1, cost));
   }
 }
 

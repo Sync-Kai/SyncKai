@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const client = vi.hoisted(() => ({ anilistPublicQuery: vi.fn() }));
 vi.mock('./client', () => client);
 
-const { CATALOG_CACHE_TTL_MS, clearCatalogCache, getAnimeByIds, MAX_SEARCH_BATCH, searchAnime, searchAnimeBatch } = await import('./media');
+const { CATALOG_CACHE_TTL_MS, clearCatalogCache, getAnimeByIds, MAX_SEARCH_BATCH, searchAnime, searchAnimeBatch, searchNetflixFilter } = await import('./media');
+const { NETFLIX_TITLES_PER_REQUEST } = await import('../../platforms/netflix/history');
 
 const page = { Page: { media: [] } };
 
@@ -125,6 +126,20 @@ describe('recherches réunies (import de l’historique Netflix)', () => {
     await searchAnimeBatch(['Titre 1', 'Autre'], 'background');
     expect(client.anilistPublicQuery).toHaveBeenCalledTimes(3);
     expect(client.anilistPublicQuery.mock.calls[2]?.[2]).toEqual({ s0: 'Autre' });
+  });
+
+  it('coût d’une requête à alias (AniList compte chaque alias) : 10 recherches réunies → 10, une recherche seule → 1', async () => {
+    client.anilistPublicQuery.mockImplementation((_query: string, _isData: unknown, variables: Record<string, unknown>) => Promise.resolve({ ...page, ...Object.fromEntries(Object.keys(variables).map((key) => [key, { media: [] }])) }));
+    await searchAnimeBatch(Array.from({ length: MAX_SEARCH_BATCH + 1 }, (_, i) => `Titre ${i}`), 'background');
+    await searchAnime('Naruto');
+    expect(client.anilistPublicQuery.mock.calls.map((call) => call[4] ?? 1)).toEqual([MAX_SEARCH_BATCH, 1, 1]);
+  });
+
+  it('filtre de l’import Netflix : 20 titres → une requête de coût 20 ; 21 → coûts 20 puis 1', async () => {
+    client.anilistPublicQuery.mockImplementation((_query: string, _isData: unknown, variables: Record<string, unknown>) => Promise.resolve(Object.fromEntries(Object.keys(variables).map((key) => [key, { media: [] }]))));
+    await searchNetflixFilter(Array.from({ length: NETFLIX_TITLES_PER_REQUEST }, (_, i) => `Série ${i}`));
+    await searchNetflixFilter(Array.from({ length: NETFLIX_TITLES_PER_REQUEST + 1 }, (_, i) => `Film ${i}`));
+    expect(client.anilistPublicQuery.mock.calls.map((call) => [call[3], call[4] ?? 1])).toEqual([['background', 20], ['background', 20], ['background', 1]]);
   });
 
   it('titres déjà en cache : aucune requête ; échec du lot : rien en cache', async () => {

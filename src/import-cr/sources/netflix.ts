@@ -13,7 +13,7 @@ import {
   type NetflixTitleGroup,
   type NetflixTitleVerdict,
 } from '../../platforms/netflix/history';
-import { groupNetflixCsvTitles, MAX_NETFLIX_CSV_BYTES, netflixCsvSearches, netflixCsvShows, parseNetflixCsv } from '../../platforms/netflix/history-csv';
+import { groupNetflixCsvTitles, MAX_NETFLIX_CSV_BYTES, netflixCsvFullSearches, netflixCsvSearches, netflixCsvShows, parseNetflixCsv } from '../../platforms/netflix/history-csv';
 import { netflixTabOp, type NetflixTabOp } from '../../platforms/netflix/tab-op';
 import { isNetflixShowMetadata, type NetflixShowMetadata } from '../../platforms/netflix/metadata';
 import { hasPlatformAccess, requestPlatformAccess } from '../../browser/platform-access';
@@ -170,10 +170,13 @@ function progressOf(ctx: ReadContext, initial: NetflixProgress): (patch: Partial
   };
 }
 
-/** Filtre « anime » des titres distincts, par paquets de NETFLIX_TITLES_PER_REQUEST : un verdict par titre, ou fin de la lecture */
-async function filterTitles(titles: readonly string[], ctx: ReadContext, update: (patch: Partial<NetflixProgress>) => void): Promise<NetflixTitleVerdict[] | ReadOutcome> {
+/**
+ * Filtre « anime » des titres distincts, par paquets de NETFLIX_TITLES_PER_REQUEST : un verdict par titre, ou fin de la
+ * lecture. `offset` : titres déjà filtrés par un tour précédent (fichier), la progression continue sans revenir en arrière.
+ */
+async function filterTitles(titles: readonly string[], ctx: ReadContext, update: (patch: Partial<NetflixProgress>) => void, offset = 0): Promise<NetflixTitleVerdict[] | ReadOutcome> {
   const stopped = (): boolean => ctx.signal.aborted;
-  update({ phase: 'titles', done: 0, total: titles.length });
+  update({ phase: 'titles', done: offset, total: offset + titles.length });
   const verdicts: NetflixTitleVerdict[] = [];
   for (let start = 0; start < titles.length; start += NETFLIX_TITLES_PER_REQUEST) {
     const chunk = titles.slice(start, start + NETFLIX_TITLES_PER_REQUEST);
@@ -181,7 +184,7 @@ async function filterTitles(titles: readonly string[], ctx: ReadContext, update:
     if (result === null || stopped()) return STOPPED;
     if (!result.ok) return { kind: 'failed', error: result.message, reloadTabId: null };
     verdicts.push(...result.data);
-    update({ done: start + chunk.length });
+    update({ done: offset + start + chunk.length });
   }
   return verdicts;
 }
@@ -308,9 +311,12 @@ export async function readNetflixFile(tabId: number, file: Blob, ctx: ReadContex
     if (groups.length === 0) return { kind: 'failed', error: null, reloadTabId: null, notice: t('crImport.netflix.empty') };
     update({ done: csv.titles.length });
 
-    const verdicts = await filterTitles(netflixCsvSearches(groups), ctx, update);
-    if (!Array.isArray(verdicts)) return verdicts;
-    const { showIds, unlinked, ignored } = netflixCsvShows(groups, verdicts);
+    // 1er tour : les séries ; 2e tour : titres entiers (films possibles) des seules séries liées (une requête AniList par recherche)
+    const series = await filterTitles(netflixCsvSearches(groups), ctx, update);
+    if (!Array.isArray(series)) return series;
+    const full = await filterTitles(netflixCsvFullSearches(groups, series), ctx, update, series.length);
+    if (!Array.isArray(full)) return full;
+    const { showIds, unlinked, ignored } = netflixCsvShows(groups, [...series, ...full]);
     // Série lue par l'identifiant que lie AniList (Netflix peut la renvoyer sous l'identifiant de la région du profil)
     const candidates = showIds.map((id) => ({ movieIds: [id], verdict: { title: id, showIds: [id], titleMatch: false, titleEntries: [] }, viaLink: true }));
     const notice = unlinked > 0 ? tp('crImport.netflix.unlinked', unlinked) : undefined;

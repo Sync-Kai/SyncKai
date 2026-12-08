@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_NETFLIX_HISTORY_ROWS, type NetflixTitleVerdict } from './history';
-import { groupNetflixCsvTitles, netflixCsvSearches, netflixCsvShows, parseNetflixCsv, splitNetflixCsvTitle } from './history-csv';
+import { groupNetflixCsvTitles, netflixCsvFullSearches, netflixCsvSearches, netflixCsvShows, parseNetflixCsv, splitNetflixCsvTitle } from './history-csv';
 
 // Fichier « Tout télécharger » de la page d'historique Netflix (NetflixViewingHistory.csv, format relevé le 2026-12-08 sur
 // des profils français, anglais et japonais) : en-tête « Title,Date », un visionnage par ligne, le plus récent d'abord,
@@ -106,36 +106,64 @@ describe('séries du fichier et recherches AniList', () => {
   it('lignes → séries (titre normalisé), dans l’ordre du dernier visionnage', () => {
     const groups = groupNetflixCsvTitles(['Frieren: La fin de l\'aventure', 'Alice in Borderland: Saison 1: Épisode 2', 'FRIEREN: Le héros est mort', 'Alice in Borderland: Saison 1: Épisode 1', '今際の国のアリス: シーズン1: エピソード１', '今際の国のアリス: シーズン1: エピソード２']);
     expect(groups).toEqual([
-      { title: 'Frieren', searches: ['Frieren'], series: true },
-      { title: 'Alice in Borderland', searches: ['Alice in Borderland'], series: true },
-      { title: '今際の国のアリス', searches: ['今際の国のアリス'], series: true },
+      { title: 'Frieren', full: null, series: true },
+      { title: 'Alice in Borderland', full: null, series: true },
+      { title: '今際の国のアリス', full: null, series: true },
     ]);
   });
 
-  it('titre à 2 segments vu UNE seule fois (film au titre avec « : » ?) : titre entier ET série cherchés', () => {
+  it('titre à 2 segments vu UNE seule fois (film au titre avec « : » ?) : titre entier gardé à part, 1er tour = séries seulement', () => {
     const groups = groupNetflixCsvTitles(['Demon Slayer: Infinity Castle', 'Frieren: La fin de l\'aventure', 'Frieren: Le héros est mort', 'Le Voyage de Chihiro']);
     expect(groups).toEqual([
-      { title: 'Demon Slayer', searches: ['Demon Slayer', 'Demon Slayer: Infinity Castle'], series: true },
-      { title: 'Frieren', searches: ['Frieren'], series: true },
+      { title: 'Demon Slayer', full: 'Demon Slayer: Infinity Castle', series: true },
+      { title: 'Frieren', full: null, series: true },
       // Film (un seul segment) : tous les liens de sa recherche seront lus
-      { title: 'Le Voyage de Chihiro', searches: ['Le Voyage de Chihiro'], series: false },
+      { title: 'Le Voyage de Chihiro', full: null, series: false },
     ]);
-    // Une recherche par titre distinct
-    expect(netflixCsvSearches([...groups, { title: 'demon slayer', searches: ['demon slayer'], series: true }])).toEqual(['Demon Slayer', 'Demon Slayer: Infinity Castle', 'Frieren', 'Le Voyage de Chihiro']);
+    // Une recherche par titre distinct, sans les titres entiers (2e tour)
+    expect(netflixCsvSearches([...groups, { title: 'demon slayer', full: null, series: true }])).toEqual(['Demon Slayer', 'Frieren', 'Le Voyage de Chihiro']);
+    expect(netflixCsvSearches(groupNetflixCsvTitles(['Demon Slayer: Infinity Castle', 'Frieren: A', 'Frieren: B']))).toEqual(['Demon Slayer', 'Frieren']);
   });
 
-  it('identifiants Netflix des fiches AniList trouvées ; titre seul compté (jamais demandé à Netflix) ; le reste ignoré', () => {
+  // Chaque recherche coûte une requête AniList de la limite par minute (relevé du 2026-12-08) : titre entier au 2e tour seulement si la série est liée
+  it('2e tour : titre entier cherché seulement si la recherche de sa série a trouvé un lien Netflix ou le titre', () => {
+    const groups = groupNetflixCsvTitles(['Demon Slayer: Infinity Castle', 'Frieren: A', 'Frieren: B']);
+    expect(netflixCsvFullSearches(groups, [verdict('Demon Slayer', { showIds: ['80000001'] }), verdict('Frieren')])).toEqual(['Demon Slayer: Infinity Castle']);
+    expect(netflixCsvFullSearches(groups, [verdict('Demon Slayer', { titleMatch: true }), verdict('Frieren')])).toEqual(['Demon Slayer: Infinity Castle']);
+    expect(netflixCsvFullSearches(groups, [verdict('Demon Slayer'), verdict('Frieren', { showIds: ['80000003'] })])).toEqual([]);
+  });
+
+  it('2e tour : titre entier déjà cherché au 1er tour (série d’un autre groupe) jamais renvoyé, son verdict réutilisé', () => {
+    const groups = groupNetflixCsvTitles(['Attack on Titan: Final Season', 'Attack on Titan: Final Season: Saison 1: Épisode 1']);
+    const round1 = netflixCsvSearches(groups);
+    expect(round1).toEqual(['Attack on Titan', 'Attack on Titan: Final Season']);
+    const verdicts = [verdict('Attack on Titan', { titleMatch: true }), verdict('Attack on Titan: Final Season', { showIds: ['x', 'y'], seriesShowIds: ['x'] })];
+    expect(netflixCsvFullSearches(groups, verdicts)).toEqual([]);
+    // Titre entier : tous les liens du verdict du 1er tour ; série de l'autre groupe : liens hors film
+    expect(netflixCsvShows(groups, verdicts)).toEqual({ showIds: ['x', 'y'], unlinked: 0, ignored: 0 });
+  });
+
+  it('identifiants Netflix des fiches AniList trouvées (1er + 2e tour) ; titre seul compté (jamais demandé à Netflix) ; le reste ignoré', () => {
     const groups = groupNetflixCsvTitles(['Demon Slayer: Infinity Castle', 'Frieren: A', 'Frieren: B', 'Alice in Borderland: Saison 1: Épisode 1', 'Mercredi: Saison 1: Épisode 1', 'Ranma ½: Saison 1: Épisode 1']);
     // Verdicts du filtre (un par titre cherché)
-    const verdicts = [
+    const round1 = [
       verdict('Demon Slayer', { showIds: ['80000001'], titleMatch: true }),
-      verdict('Demon Slayer: Infinity Castle', { showIds: ['80000002', '80000001'] }),
       verdict('Frieren', { showIds: ['80000003'] }),
       verdict('Alice in Borderland', { titleMatch: true }),
       verdict('Mercredi'),
       verdict('Ranma ½', { showIds: ['80000003'] }),
     ];
-    expect(netflixCsvShows(groups, verdicts)).toEqual({ showIds: ['80000001', '80000002', '80000003'], unlinked: 1, ignored: 1 });
+    expect(round1.map((v) => v.title)).toEqual(netflixCsvSearches(groups));
+    expect(netflixCsvFullSearches(groups, round1)).toEqual(['Demon Slayer: Infinity Castle']);
+    const round2 = [verdict('Demon Slayer: Infinity Castle', { showIds: ['80000002', '80000001'] })];
+    expect(netflixCsvShows(groups, [...round1, ...round2])).toEqual({ showIds: ['80000001', '80000002', '80000003'], unlinked: 1, ignored: 1 });
+  });
+
+  it('série sans rapport vue sur une ligne à 2 segments : titre entier jamais cherché, comptée comme ignorée (perte acceptée : « Lire la page »)', () => {
+    const groups = groupNetflixCsvTitles(['Squid Game: Le Défi', 'Frieren: A', 'Frieren: B']);
+    const round1 = [verdict('Squid Game'), verdict('Frieren', { showIds: ['80000003'] })];
+    expect(netflixCsvFullSearches(groups, round1)).toEqual([]);
+    expect(netflixCsvShows(groups, round1)).toEqual({ showIds: ['80000003'], unlinked: 0, ignored: 1 });
   });
 
   it('recherche d’une série (lignes d’épisode) : liens des seules fiches hors film / spécial / clip ; film et titre entier : tous les liens', () => {

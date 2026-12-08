@@ -191,7 +191,8 @@ export async function searchAnime(search: string, lane: RequestLane = 'interacti
  * searchAnime) : pré-chargement de l'analyse Crunchyroll / ADN (resolver.ts › prefetchCandidates ; le filtre de l'import
  * Netflix a sa propre requête allégée, searchNetflixFilter). Complexité mesurée le 2026-10-14 (avec duration, countryOfOrigin,
  * status, endDate) : 35 par recherche (28 avant), plafond AniList 500 (18 alias : « Max query complexity should be 500 but
- * got 630 ») → 14 au plus, 10 gardé (350).
+ * got 630 ») → 14 au plus, 10 gardé (350). AniList compte chaque alias comme une requête (mesuré le 2026-12-08) : le paquet
+ * économise des allers-retours, pas du quota, et coûte au budget partagé autant que ses recherches.
  */
 export const MAX_SEARCH_BATCH = ANILIST_SEARCHES_PER_REQUEST;
 
@@ -223,7 +224,8 @@ export async function searchAnimeBatch(searches: readonly string[], lane: Reques
   for (let start = 0; start < missing.length; start += MAX_SEARCH_BATCH) {
     const chunk = missing.slice(start, start + MAX_SEARCH_BATCH);
     const variables = Object.fromEntries(chunk.map((search, i) => [`s${i}`, search]));
-    const batch = anilistPublicQuery(batchQuery(chunk.length), batchGuard(chunk.length), variables, lane);
+    // Un alias par titre : AniList compte chaque alias comme une requête (coût chunk.length pour le budget)
+    const batch = anilistPublicQuery(batchQuery(chunk.length), batchGuard(chunk.length), variables, lane, chunk.length);
     chunk.forEach((search, i) => {
       // Même entrée de cache (et même requête en vol) que searchAnime(search)
       pending.set(keyOf(search), cachedPage(keyOf(search), lane, async () => parsePage({ Page: (await batch)[`s${i}`] ?? { media: [] } })));
@@ -260,8 +262,8 @@ const NETFLIX_FILTER_CACHE_MAX = 500;
 const netflixFilterCache = new Map<string, { at: number; media: NetflixFilterMedia[] }>();
 
 /**
- * Filtre de l'import Netflix : une recherche par titre, NETFLIX_TITLES_PER_REQUEST par requête GraphQL (alias), file de
- * fond, sélection allégée (NETFLIX_FILTER_FIELDS). Ni le cache du catalogue ni celui des fiches ne sont touchés : ces
+ * Filtre de l'import Netflix : une recherche par titre, NETFLIX_TITLES_PER_REQUEST par requête GraphQL (alias, chacun
+ * compté comme une requête par AniList : coût du paquet pour le budget), file de fond, sélection allégée (NETFLIX_FILTER_FIELDS). Ni le cache du catalogue ni celui des fiches ne sont touchés : ces
  * fiches incomplètes ne doivent jamais atteindre le résolveur, et ≈ 300 titres d'historique (surtout pas des animes)
  * n'évincent plus les fiches de la page ou de « En cours ». Seul un petit cache à part (même délai que la file de fond).
  */
@@ -277,7 +279,7 @@ export async function searchNetflixFilter(searches: readonly string[]): Promise<
   for (let start = 0; start < missing.length; start += NETFLIX_TITLES_PER_REQUEST) {
     const chunk = missing.slice(start, start + NETFLIX_TITLES_PER_REQUEST);
     const variables = Object.fromEntries(chunk.map((search, i) => [`s${i}`, search]));
-    const data = await anilistPublicQuery(batchQuery(chunk.length, NETFLIX_FILTER_FIELDS, 'NetflixImportFilter'), batchGuard(chunk.length), variables, 'background');
+    const data = await anilistPublicQuery(batchQuery(chunk.length, NETFLIX_FILTER_FIELDS, 'NetflixImportFilter'), batchGuard(chunk.length), variables, 'background', chunk.length);
     const at = Date.now();
     chunk.forEach((search, i) => {
       const media: NetflixFilterMedia[] = parsePage({ Page: data[`s${i}`] ?? { media: [] } });

@@ -5,7 +5,8 @@ import { anilistPublicQuery, anilistQuery } from './client';
 import { MEDIA_LIST_ENTRY_FIELDS, toMediaListInfo, type MediaListInfo } from './list';
 import { PAGE_MEDIA_FIELDS, toPageMediaDetails } from './media';
 
-// Fiche de la page en UNE requête : la limite d'AniList compte les requêtes HTTP, pas les champs. Fiches de toutes les
+// Fiche de la page en UNE requête : la limite d'AniList compte les champs de premier niveau (un alias = une requête), pas
+// les fiches d'un `Page(id_in)`. Fiches de toutes les
 // saisons du sélecteur (carte « Sur cette page ») et, compte AniList connecté, l'entrée de liste de chacune : changer de
 // saison dans le menu de la page (ou dans le sélecteur) ne coûte plus ni PageMedia ni MediaEntry.
 // `Page(id_in)` et non un alias `Media(id:)` par fiche : un identifiant absent (fiche supprimée ou fusionnée) fait

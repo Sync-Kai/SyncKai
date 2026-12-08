@@ -42,6 +42,7 @@ async function request<T>(
   isRetry: boolean,
   lane: RequestLane,
   session: number | undefined,
+  cost: number,
 ): Promise<T> {
   const startedAt = __SYNCKAI_DEBUG__ ? Date.now() : 0;
   // Requête liée à une session (écritures, L2) : SessionChangedError si elle a été fermée ou remplacée, rien n'est envoyé
@@ -56,7 +57,7 @@ async function request<T>(
     if (cooldown > 0) await sleep(cooldown);
   }
   // Budget partagé : les tâches de fond attendent leur tour, les requêtes interactives passent en priorité
-  const release = await aniListBudget.acquire(lane);
+  const release = await aniListBudget.acquire(lane, cost);
   // Requête liée à une session (TRK-02) : l'attente ci-dessus peut durer une minute ; session revérifiée juste avant
   // l'envoi (SessionChangedError si elle a été fermée ou remplacée entre-temps : même génération = même jeton)
   if (session !== undefined) {
@@ -114,7 +115,7 @@ async function request<T>(
     // déconnexion pendant la requête, rejouée avec le token actuel
     const ended = await endSessionIfToken('anilist', token.accessToken);
     // Catalogue public : on rejoue la requête sans token plutôt que d'échouer
-    if (!ended || auth === 'optional') return request(query, isData, variables, auth, isRetry, lane, session);
+    if (!ended || auth === 'optional') return request(query, isData, variables, auth, isRetry, lane, session, cost);
     throw new ApiError('TOKEN_INVALID', t('api.sessionExpired', { service: 'AniList' }));
   }
 
@@ -128,7 +129,7 @@ async function request<T>(
     if (__SYNCKAI_DEBUG__) trace('network', 'rate-limited', { service: 'anilist', op: graphqlOperation(query), lane, delayMs: delay, penaltyMs: penalty, willRetry: delay !== null && !isRetry });
     if (delay !== null && !isRetry) {
       log.warn(`Limite de requêtes AniList atteinte, nouvelle tentative dans ${Math.ceil(delay / 1000)} s`);
-      return request(query, isData, variables, auth, true, lane, session);
+      return request(query, isData, variables, auth, true, lane, session, cost);
     }
     throw new ApiError('RATE_LIMITED', t('api.rateLimited', { service: 'AniList' }));
   }
@@ -157,18 +158,20 @@ export function anilistQuery<T>(
   lane: RequestLane = 'interactive',
   session?: number,
 ): Promise<T> {
-  return request(query, isData, variables, 'required', false, lane, session);
+  return request(query, isData, variables, 'required', false, lane, session, 1);
 }
 
 /**
  * Requête sur le catalogue public : fonctionne sans compte AniList (ex : utilisateur MyAnimeList seul).
  * Le token est joint s'il existe, pour des titres conformes aux préférences de l'utilisateur.
+ * `cost` : champs de premier niveau du document (un alias = une requête pour la limite d'AniList, voir RequestBudget).
  */
 export function anilistPublicQuery<T>(
   query: string,
   isData: (data: unknown) => data is T,
   variables: Record<string, unknown> = {},
   lane: RequestLane = 'interactive',
+  cost = 1,
 ): Promise<T> {
-  return request(query, isData, variables, 'optional', false, lane, undefined);
+  return request(query, isData, variables, 'optional', false, lane, undefined, cost);
 }

@@ -265,6 +265,73 @@ describe('RequestBudget', () => {
     expect(await startedWithin(c, 1, 4_900)).toBe(0);
   });
 
+  // Coût d'une requête (mesuré le 2026-12-08, mode dégradé X-RateLimit-Limit 30) : AniList compte chaque champ de premier
+  // niveau aliasé comme une requête (1 recherche → Remaining 29 ; 20 alias → 9 ; 20 alias aussitôt après → 429)
+  async function costStarted(b: RequestBudget, cost: number, ms: number): Promise<boolean> {
+    let started = false;
+    void b.acquire('background', cost).then(() => (started = true));
+    await vi.advanceTimersByTimeAsync(ms);
+    return started;
+  }
+
+  it('coût : 25 restantes annoncées, requête de fond de coût 20 → attend la fin de la fenêtre (25 − 20 < réserve)', async () => {
+    const b = budget();
+    b.observe({ limit: 30, remaining: 25 });
+    expect(b.backgroundWait(Date.now(), 20)).toBeGreaterThan(50_000);
+    let started = false;
+    void b.acquire('background', 20).then(() => (started = true));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(started).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(started).toBe(true);
+  });
+
+  it('coût : 30 restantes, une requête de coût 20 part aussitôt, la suivante attend (10 − 20 < réserve)', async () => {
+    const b = budget();
+    // Limite 90 (quota 45) : seule la réserve annoncée retient la seconde
+    b.observe({ limit: 90, remaining: 30 });
+    expect(await costStarted(b, 20, 100)).toBe(true);
+    expect(await costStarted(b, 20, 100)).toBe(false);
+  });
+
+  it('coût : une requête interactive de coût 20 décompte 20 restantes (tâche de fond retenue par la réserve)', async () => {
+    const b = budget();
+    b.observe({ limit: 90, remaining: 30 });
+    (await b.acquire('interactive', 20))();
+    await vi.advanceTimersByTimeAsync(INTERACTIVE_GRACE_MS + 100);
+    expect(b.backgroundWait()).toBeGreaterThan(50_000);
+  });
+
+  it('coût : 20 unités de fond dans la minute (une requête de coût 20) → une requête de coût 1 attend la minute suivante', async () => {
+    const b = budget();
+    expect(await costStarted(b, BACKGROUND_PER_MINUTE, 100)).toBe(true);
+    expect(await startedWithin(b, 1, 100)).toBe(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(b.backgroundWait()).toBe(0);
+  });
+
+  it('coût : place réservée (coût 1) jamais prise par une requête de coût 20, qui attend son tour', async () => {
+    const b = budget();
+    await b.reserveBackground();
+    expect(await costStarted(b, BACKGROUND_PER_MINUTE, 100)).toBe(false);
+  });
+
+  it('coût supérieur au quota : jamais bloqué pour de bon, part dès que la minute est vide', async () => {
+    const b = budget();
+    expect(await costStarted(b, 50, 100)).toBe(true);
+    const c = budget();
+    c.observe({ limit: 30, remaining: 30 });
+    expect(await costStarted(c, 50, 100)).toBe(true);
+    const d = budget();
+    expect(await startedWithin(d, 1, 100)).toBe(1);
+    let started = false;
+    void d.acquire('background', 50).then(() => (started = true));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(started).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(started).toBe(true);
+  });
+
   it('429 : pénalité commune (requêtes de fond suspendues), remaining remis à zéro', async () => {
     const b = budget();
     b.penalize(5_000);

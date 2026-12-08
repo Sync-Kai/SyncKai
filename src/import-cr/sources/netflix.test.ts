@@ -150,11 +150,12 @@ describe('lecture Netflix depuis le fichier', () => {
       'Ranma ½': { showIds: ['81301833'] },
       'One Piece': { showIds: ['80107103'] },
       'Alice in Borderland': { titleMatch: true },
-      // Film au titre avec « : » vu une fois : la série ET le titre entier cherchés
+      // Film au titre avec « : » vu une fois, série liée par le titre : titre entier cherché au 2e tour
+      'Demon Slayer': { titleMatch: true },
       'Demon Slayer: Infinity Castle': { showIds: ['81000000'] },
     });
     const outcome = await read(new Blob([CSV], { type: 'text/csv' }));
-    expect(searched).toEqual([['Ranma ½', 'One Piece', 'Alice in Borderland', 'Mercredi', 'Demon Slayer', 'Demon Slayer: Infinity Castle']]);
+    expect(searched).toEqual([['Ranma ½', 'One Piece', 'Alice in Borderland', 'Mercredi', 'Demon Slayer'], ['Demon Slayer: Infinity Castle']]);
     expect(shows).toEqual(['9:show:81301833', '9:show:80107103', '9:show:81000000']);
     // Aucune fenêtre déplacée : pas de clics à faire sur la page
     expect(windows.getCurrent).not.toHaveBeenCalled();
@@ -176,11 +177,31 @@ describe('lecture Netflix depuis le fichier', () => {
     const { shows } = browser({
       'Ranma ½': { showIds: ['81301833', '70000001', '70000002'], seriesShowIds: ['81301833'] },
       'One Piece': { showIds: ['80107103', '70000003'], seriesShowIds: ['80107103'] },
+      'Demon Slayer': { titleMatch: true, seriesShowIds: [] },
       'Demon Slayer: Infinity Castle': { showIds: ['81000000', '70000004'], seriesShowIds: [] },
     });
     await read(new Blob([CSV], { type: 'text/csv' }));
     // Titre entier (film possible) : tous ses liens
     expect(shows).toEqual(['9:show:81301833', '9:show:80107103', '9:show:81000000', '9:show:70000004']);
+  });
+
+  // Chaque recherche coûte une requête AniList de la limite par minute (relevé du 2026-12-08) : titres entiers au 2e tour, si la série est liée
+  it('titre entier d’une série sans rapport (ligne à 2 segments vue une fois) : jamais cherché, série ignorée', async () => {
+    const { searched, shows } = browser({ 'Ranma ½': { showIds: ['81301833'] } });
+    const outcome = await read(new Blob(['Title,Date\n"Ranma ½: Saison 1: Épisode 5","12/3/26"\n"Squid Game: Le Défi","12/2/26"\n']));
+    expect(searched).toEqual([['Ranma ½', 'Squid Game']]);
+    expect(shows).toEqual(['9:show:81301833']);
+    expect(outcome).toMatchObject({ kind: 'done', history: { seasons: [{ seriesId: '81301833', seasonNumber: 1, episodeNumber: 5 }], stats: { ignored: 1 } } });
+  });
+
+  it('progression des titres : jamais en arrière entre les deux tours (total agrandi au 2e)', async () => {
+    browser({ 'Demon Slayer': { titleMatch: true }, 'Demon Slayer: Infinity Castle': { showIds: ['81000000'] } });
+    const titles: [number, number][] = [];
+    await readNetflixFile(NETFLIX_TAB, new Blob([CSV]), {
+      signal: new AbortController().signal,
+      progress: (progress) => (progress.kind === 'netflix' && progress.phase === 'titles' ? titles.push([progress.done, progress.total]) : undefined),
+    });
+    expect(titles).toEqual([[0, 5], [5, 5], [5, 6], [6, 6]]);
   });
 
   it('25 titres : 2 messages au service worker (20 + 5)', async () => {

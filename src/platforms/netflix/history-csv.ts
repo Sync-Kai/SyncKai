@@ -1,5 +1,5 @@
 import { titleKey } from '../../shared/title';
-import { MAX_NETFLIX_HISTORY_ROWS, type NetflixRowTitle, type NetflixTitleVerdict } from './history';
+import { MAX_NETFLIX_HISTORY_ROWS, needsMetadata, type NetflixRowTitle, type NetflixTitleVerdict } from './history';
 
 // Historique Netflix depuis le fichier « Tout télécharger » de la page d'historique (pur, testé). Format relevé le
 // 2026-12-08 sur des profils français, anglais et japonais : NetflixViewingHistory.csv, UTF-8 sans BOM, fins de ligne LF,
@@ -68,18 +68,19 @@ export function splitNetflixCsvTitle(title: string): NetflixRowTitle {
   return { series: parts.slice(0, -2).join(': '), season: parts.at(-2) ?? null, episode: parts.at(-1) ?? null };
 }
 
-/** Série vue dans le fichier : titres à chercher sur AniList (la série, et le titre entier si c'est peut-être un film) */
+/** Série vue dans le fichier : son titre est cherché sur AniList (1er tour), le titre entier au 2e tour si c'est peut-être un film */
 export interface NetflixCsvGroup {
   title: string;
-  searches: string[];
+  /** Vue sur UNE seule ligne à 2 segments : titre entier (film au titre avec « : » ?), sinon null */
+  full: string | null;
   /** Toutes ses lignes ont un épisode (2 segments ou plus) : la recherche de la série ne lit pas les films liés */
   series: boolean;
 }
 
 /**
  * Titres (plus récents d'abord) → séries distinctes (titre normalisé), dans l'ordre du dernier visionnage. Une série vue
- * sur UNE seule ligne à 2 segments est peut-être un film au titre avec « : » (« Demon Slayer: Infinity Castle ») : le
- * titre entier est cherché aussi.
+ * sur UNE seule ligne à 2 segments est peut-être un film au titre avec « : » (« Demon Slayer: Infinity Castle ») : son
+ * titre entier est gardé pour le 2e tour (netflixCsvFullSearches).
  */
 export function groupNetflixCsvTitles(titles: readonly string[]): NetflixCsvGroup[] {
   const groups = new Map<string, { title: string; rows: number; full: string | null; film: boolean }>();
@@ -92,13 +93,29 @@ export function groupNetflixCsvTitles(titles: readonly string[]): NetflixCsvGrou
       group.film ||= episode === null;
     } else groups.set(key, { title: series, rows: 1, full: episode !== null && season === null ? clean(title) : null, film: episode === null });
   }
-  return [...groups.values()].map(({ title, rows, full, film }) => ({ title, searches: rows === 1 && full ? [title, full] : [title], series: !film }));
+  return [...groups.values()].map(({ title, rows, full, film }) => ({ title, full: rows === 1 ? full : null, series: !film }));
 }
 
-/** Titres distincts à chercher (une recherche AniList chacun), dans l'ordre des séries */
+/** 1er tour : titres distincts des séries (une recherche AniList chacun), dans l'ordre des séries */
 export function netflixCsvSearches(groups: readonly NetflixCsvGroup[]): string[] {
   const searches = new Map<string, string>();
-  for (const search of groups.flatMap((group) => group.searches)) if (!searches.has(titleKey(search))) searches.set(titleKey(search), search);
+  for (const { title } of groups) if (!searches.has(titleKey(title))) searches.set(titleKey(title), title);
+  return [...searches.values()];
+}
+
+/**
+ * 2e tour : titres entiers des seules séries dont la recherche a trouvé un lien Netflix ou le titre (needsMetadata). Chaque
+ * recherche coûte une requête AniList de la limite par minute (relevé du 2026-12-08) ; un titre entier d'une série sans
+ * rapport (le plus souvent pas un anime) n'est jamais cherché : la série reste ignorée. Titre déjà cherché au 1er tour
+ * (série d'un autre groupe) : pas renvoyé, son verdict sert.
+ */
+export function netflixCsvFullSearches(groups: readonly NetflixCsvGroup[], verdicts: readonly NetflixTitleVerdict[]): string[] {
+  const byKey = new Map(verdicts.map((verdict) => [titleKey(verdict.title), verdict]));
+  const searches = new Map<string, string>();
+  for (const { title, full } of groups) {
+    const verdict = byKey.get(titleKey(title));
+    if (full && verdict && needsMetadata(verdict) && !byKey.has(titleKey(full))) searches.set(titleKey(full), full);
+  }
   return [...searches.values()];
 }
 
@@ -106,6 +123,7 @@ export function netflixCsvSearches(groups: readonly NetflixCsvGroup[]): string[]
  * Séries Netflix à lire : identifiants liés par les fiches AniList trouvées (distincts, ordre du dernier visionnage).
  * Recherche d'une série (lignes d'épisode) : liens des seules fiches hors film / spécial / clip (`seriesShowIds` : Naruto
  * Shippuden lie 8 séries Netflix, films compris, pour 1 vue) ; film (un segment) et titre entier : tous les liens.
+ * Verdicts des deux tours (netflixCsvSearches puis netflixCsvFullSearches).
  * Une série dont seule une fiche porte le titre, sans lien Netflix, ne peut pas être lue sans identifiant : comptée
  * (`unlinked`, la lecture de la page la retrouve), jamais devinée ni cherchée sur Netflix. Ni lien ni titre : ignorée.
  */
@@ -115,9 +133,10 @@ export function netflixCsvShows(groups: readonly NetflixCsvGroup[], verdicts: re
   let unlinked = 0;
   let ignored = 0;
   for (const group of groups) {
-    const found = group.searches.flatMap((search) => byKey.get(titleKey(search)) ?? []);
-    // Première recherche = la série ; la suivante, le titre entier (film possible)
-    const ids = group.searches.flatMap((search, index) => {
+    // Première recherche = la série ; la suivante, le titre entier (film possible), sans verdict s'il n'a pas été cherché
+    const searches = group.full ? [group.title, group.full] : [group.title];
+    const found = searches.flatMap((search) => byKey.get(titleKey(search)) ?? []);
+    const ids = searches.flatMap((search, index) => {
       const verdict = byKey.get(titleKey(search));
       return !verdict ? [] : group.series && index === 0 ? (verdict.seriesShowIds ?? verdict.showIds) : verdict.showIds;
     });
