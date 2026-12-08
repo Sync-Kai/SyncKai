@@ -1785,7 +1785,15 @@ describe('popup (bout en bout)', () => {
     const page = await openPopup();
     await click(page, 'rail-agenda');
     await page.waitForSelector('[data-screen="agenda"] [data-focus^="agenda-menu-"]');
-    await page.locator('[data-screen="agenda"] [data-focus^="agenda-menu-"]').click();
+    // L'Agenda défile jusqu'à aujourd'hui : la première ligne de la semaine peut être cachée sous la navigation collante
+    // (tout jour sauf le premier). On prend le « ⋯ » d'une ligne entièrement visible, quel que soit le jour du test.
+    const menu = await page.waitForFunction(() => {
+      const screen = document.querySelector('[data-screen="agenda"]');
+      const nav = screen?.querySelector('[data-agenda-nav]')?.getBoundingClientRect().bottom ?? 0;
+      const buttons = [...(screen?.querySelectorAll<HTMLElement>('[data-focus^="agenda-menu-"]') ?? [])];
+      return buttons.find((b) => { const r = b.getBoundingClientRect(); return r.top >= nav && r.bottom <= innerHeight - 48; })?.dataset.focus ?? null;
+    });
+    await page.locator(sel(String(await menu.jsonValue()))).click();
     await page.locator('[data-focus^="agenda-adjust-"]').click();
     const field = '[data-focus^="agenda-offset-"]';
     await page.waitForSelector(field);
