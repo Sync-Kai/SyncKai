@@ -168,6 +168,24 @@ describe('lecture Netflix depuis le fichier', () => {
     });
   });
 
+  it('série : seuls les liens des fiches hors film / spécial / clip sont lus (Naruto Shippuden : 8 liens, 1 série)', async () => {
+    const { shows } = browser({
+      'Ranma ½': { showIds: ['81301833', '70000001', '70000002'], seriesShowIds: ['81301833'] },
+      'One Piece': { showIds: ['80107103', '70000003'], seriesShowIds: ['80107103'] },
+      'Demon Slayer: Infinity Castle': { showIds: ['81000000', '70000004'], seriesShowIds: [] },
+    });
+    await read(new Blob([CSV], { type: 'text/csv' }));
+    // Titre entier (film possible) : tous ses liens
+    expect(shows).toEqual(['9:show:81301833', '9:show:80107103', '9:show:81000000', '9:show:70000004']);
+  });
+
+  it('25 titres : 2 messages au service worker (20 + 5)', async () => {
+    const { searched } = browser({});
+    const rows = Array.from({ length: 25 }, (_, i) => `"Série ${i}: Saison 1: Épisode 1","12/1/26"`);
+    await read(new Blob([['Title,Date', ...rows, ''].join('\n')]));
+    expect(searched.map((titles) => titles.length)).toEqual([20, 5]);
+  });
+
   it('autre fichier, ou fichier trop gros : erreur, rien n’est demandé', async () => {
     const { sendMessage, executeScript } = browser({});
     expect(await read(new Blob(['Name,Date\n"A","1/1/26"\n']))).toEqual({ kind: 'failed', error: t('crImport.netflix.wrongFile'), reloadTabId: null });

@@ -1,6 +1,7 @@
 import { t } from '../../i18n';
 import { isRecord } from '../../shared/guards';
 import { ANILIST_SEARCHES_PER_REQUEST } from '../../shared/anilist.types';
+import { NETFLIX_TITLES_PER_REQUEST } from '../../platforms/netflix/history';
 import { toSafeImageUrl, toSafeUrl } from '../../shared/url';
 import { anilistPublicQuery } from './client';
 import type { RequestLane } from '../rate-limit';
@@ -34,7 +35,7 @@ export interface AniListMedia {
   endDate?: { year: number | null; month: number | null; day: number | null } | null;
 }
 
-const MEDIA_FIELDS = /* GraphQL */ `
+export const MEDIA_FIELDS = /* GraphQL */ `
   id
   idMal
   format
@@ -156,6 +157,7 @@ export function clearCatalogCache(): void {
   catalogCache.clear();
   catalogInFlight.clear();
   mediaCache.clear();
+  netflixFilterCache.clear();
 }
 
 async function cachedPage(key: string, lane: RequestLane, load: () => Promise<AniListMedia[]>): Promise<AniListMedia[]> {
@@ -186,17 +188,17 @@ export async function searchAnime(search: string, lane: RequestLane = 'interacti
 
 /**
  * Recherches réunies dans UNE requête GraphQL (un alias `s{i}` par titre, mêmes champs et même page de 20 résultats que
- * searchAnime) : filtre de l'import Netflix (une recherche par titre de l'historique), pré-chargement de l'analyse
- * Crunchyroll / ADN (resolver.ts › prefetchCandidates). Complexité mesurée le 2026-10-14 (avec duration, countryOfOrigin,
+ * searchAnime) : pré-chargement de l'analyse Crunchyroll / ADN (resolver.ts › prefetchCandidates ; le filtre de l'import
+ * Netflix a sa propre requête allégée, searchNetflixFilter). Complexité mesurée le 2026-10-14 (avec duration, countryOfOrigin,
  * status, endDate) : 35 par recherche (28 avant), plafond AniList 500 (18 alias : « Max query complexity should be 500 but
  * got 630 ») → 14 au plus, 10 gardé (350).
  */
 export const MAX_SEARCH_BATCH = ANILIST_SEARCHES_PER_REQUEST;
 
-function batchQuery(count: number): string {
+function batchQuery(count: number, fields = MEDIA_FIELDS, name = 'SearchAnimeBatch'): string {
   const variables = Array.from({ length: count }, (_, i) => `$s${i}: String!`).join(', ');
-  const pages = Array.from({ length: count }, (_, i) => `s${i}: Page(perPage: 20) { media(search: $s${i}, type: ANIME) { ${MEDIA_FIELDS} } }`).join('\n');
-  return `query SearchAnimeBatch(${variables}) {\n${pages}\n}`;
+  const pages = Array.from({ length: count }, (_, i) => `s${i}: Page(perPage: 20) { media(search: $s${i}, type: ANIME) { ${fields} } }`).join('\n');
+  return `query ${name}(${variables}) {\n${pages}\n}`;
 }
 
 function batchGuard(count: number): (data: unknown) => data is Record<string, PageData['Page']> {
@@ -230,6 +232,63 @@ export async function searchAnimeBatch(searches: readonly string[], lane: Reques
   const results = await Promise.all(unique.map(async (search) => [keyOf(search), await (pending.get(keyOf(search)) ?? searchAnime(search, lane))] as const));
   const byKey = new Map(results);
   return new Map(searches.map((search) => [search, byKey.get(keyOf(search)) ?? []]));
+}
+
+// ─── Filtre de l'import Netflix (requête allégée) ──────────────────────────
+
+/**
+ * Champs lus par le filtre de l'import Netflix (history-import/netflix-import.ts › titleVerdict) et rien d'autre : titres,
+ * format, épisodes, durée, liens, relations. `node { id type }` : parseMedia écarte une relation sans identifiant (la suite
+ * SEQUEL serait perdue). Complexité ≈ 19 par recherche (modèle de media.test.ts, non mesurée en vrai) → 20 titres = 380.
+ */
+export const NETFLIX_FILTER_FIELDS = /* GraphQL */ `
+  id
+  format
+  episodes
+  duration
+  title { romaji english native }
+  synonyms
+  externalLinks { url }
+  relations { edges { relationType node { id type } } }
+`;
+
+/** Fiche allégée du filtre Netflix : seuls ces champs sont lus (les autres manquent), jamais servie au résolveur */
+export type NetflixFilterMedia = Pick<AniListMedia, 'titles' | 'externalLinkUrls' | 'format' | 'episodes' | 'duration' | 'relations'>;
+
+/** Résultats du filtre par titre (minuscules) : un arrêt puis une reprise de l'import ne refont pas les requêtes ; ≈ 300 titres par import */
+const NETFLIX_FILTER_CACHE_MAX = 500;
+const netflixFilterCache = new Map<string, { at: number; media: NetflixFilterMedia[] }>();
+
+/**
+ * Filtre de l'import Netflix : une recherche par titre, NETFLIX_TITLES_PER_REQUEST par requête GraphQL (alias), file de
+ * fond, sélection allégée (NETFLIX_FILTER_FIELDS). Ni le cache du catalogue ni celui des fiches ne sont touchés : ces
+ * fiches incomplètes ne doivent jamais atteindre le résolveur, et ≈ 300 titres d'historique (surtout pas des animes)
+ * n'évincent plus les fiches de la page ou de « En cours ». Seul un petit cache à part (même délai que la file de fond).
+ */
+export async function searchNetflixFilter(searches: readonly string[]): Promise<Map<string, NetflixFilterMedia[]>> {
+  const keyOf = (search: string): string => search.toLowerCase();
+  const now = Date.now();
+  const found = new Map<string, NetflixFilterMedia[]>();
+  for (const search of searches) {
+    const hit = netflixFilterCache.get(keyOf(search));
+    if (hit && now - hit.at < CATALOG_CACHE_TTL_MS.background) found.set(keyOf(search), hit.media);
+  }
+  const missing = [...new Map(searches.filter((search) => !found.has(keyOf(search))).map((search) => [keyOf(search), search])).values()];
+  for (let start = 0; start < missing.length; start += NETFLIX_TITLES_PER_REQUEST) {
+    const chunk = missing.slice(start, start + NETFLIX_TITLES_PER_REQUEST);
+    const variables = Object.fromEntries(chunk.map((search, i) => [`s${i}`, search]));
+    const data = await anilistPublicQuery(batchQuery(chunk.length, NETFLIX_FILTER_FIELDS, 'NetflixImportFilter'), batchGuard(chunk.length), variables, 'background');
+    const at = Date.now();
+    chunk.forEach((search, i) => {
+      const media: NetflixFilterMedia[] = parsePage({ Page: data[`s${i}`] ?? { media: [] } });
+      found.set(keyOf(search), media);
+      netflixFilterCache.delete(keyOf(search));
+      netflixFilterCache.set(keyOf(search), { at, media });
+      // Plus ancienne entrée retirée au-delà de la limite (ordre d'insertion de la Map)
+      if (netflixFilterCache.size > NETFLIX_FILTER_CACHE_MAX) netflixFilterCache.delete(netflixFilterCache.keys().next().value ?? '');
+    });
+  }
+  return new Map(searches.map((search) => [search, found.get(keyOf(search)) ?? []]));
 }
 
 /** Fiches par identifiant : celles déjà connues (recherches et lectures précédentes) ne sont pas redemandées */

@@ -106,21 +106,22 @@ describe('séries du fichier et recherches AniList', () => {
   it('lignes → séries (titre normalisé), dans l’ordre du dernier visionnage', () => {
     const groups = groupNetflixCsvTitles(['Frieren: La fin de l\'aventure', 'Alice in Borderland: Saison 1: Épisode 2', 'FRIEREN: Le héros est mort', 'Alice in Borderland: Saison 1: Épisode 1', '今際の国のアリス: シーズン1: エピソード１', '今際の国のアリス: シーズン1: エピソード２']);
     expect(groups).toEqual([
-      { title: 'Frieren', searches: ['Frieren'] },
-      { title: 'Alice in Borderland', searches: ['Alice in Borderland'] },
-      { title: '今際の国のアリス', searches: ['今際の国のアリス'] },
+      { title: 'Frieren', searches: ['Frieren'], series: true },
+      { title: 'Alice in Borderland', searches: ['Alice in Borderland'], series: true },
+      { title: '今際の国のアリス', searches: ['今際の国のアリス'], series: true },
     ]);
   });
 
   it('titre à 2 segments vu UNE seule fois (film au titre avec « : » ?) : titre entier ET série cherchés', () => {
     const groups = groupNetflixCsvTitles(['Demon Slayer: Infinity Castle', 'Frieren: La fin de l\'aventure', 'Frieren: Le héros est mort', 'Le Voyage de Chihiro']);
     expect(groups).toEqual([
-      { title: 'Demon Slayer', searches: ['Demon Slayer', 'Demon Slayer: Infinity Castle'] },
-      { title: 'Frieren', searches: ['Frieren'] },
-      { title: 'Le Voyage de Chihiro', searches: ['Le Voyage de Chihiro'] },
+      { title: 'Demon Slayer', searches: ['Demon Slayer', 'Demon Slayer: Infinity Castle'], series: true },
+      { title: 'Frieren', searches: ['Frieren'], series: true },
+      // Film (un seul segment) : tous les liens de sa recherche seront lus
+      { title: 'Le Voyage de Chihiro', searches: ['Le Voyage de Chihiro'], series: false },
     ]);
     // Une recherche par titre distinct
-    expect(netflixCsvSearches([...groups, { title: 'demon slayer', searches: ['demon slayer'] }])).toEqual(['Demon Slayer', 'Demon Slayer: Infinity Castle', 'Frieren', 'Le Voyage de Chihiro']);
+    expect(netflixCsvSearches([...groups, { title: 'demon slayer', searches: ['demon slayer'], series: true }])).toEqual(['Demon Slayer', 'Demon Slayer: Infinity Castle', 'Frieren', 'Le Voyage de Chihiro']);
   });
 
   it('identifiants Netflix des fiches AniList trouvées ; titre seul compté (jamais demandé à Netflix) ; le reste ignoré', () => {
@@ -135,5 +136,30 @@ describe('séries du fichier et recherches AniList', () => {
       verdict('Ranma ½', { showIds: ['80000003'] }),
     ];
     expect(netflixCsvShows(groups, verdicts)).toEqual({ showIds: ['80000001', '80000002', '80000003'], unlinked: 1, ignored: 1 });
+  });
+
+  it('recherche d’une série (lignes d’épisode) : liens des seules fiches hors film / spécial / clip ; film et titre entier : tous les liens', () => {
+    const groups = groupNetflixCsvTitles(['Naruto Shippuden: Saison 1: Épisode 2', 'Naruto Shippuden: Saison 1: Épisode 1', 'Demon Slayer: Infinity Castle', 'Le Voyage de Chihiro', 'Mercredi: Saison 1: Épisode 1', 'Dark: Saison 1: Épisode 1']);
+    const verdicts = [
+      verdict('Naruto Shippuden', { showIds: ['a', 'b', 'c'], seriesShowIds: ['a'], titleMatch: true }),
+      // Série cherchée ET titre entier (vu une fois) : la série réduite, le titre entier complet
+      verdict('Demon Slayer', { showIds: ['d', 'e'], seriesShowIds: ['d'] }),
+      verdict('Demon Slayer: Infinity Castle', { showIds: ['e', 'f'], seriesShowIds: [] }),
+      // Film (un seul segment) : tous ses liens
+      verdict('Le Voyage de Chihiro', { showIds: ['g', 'h'], seriesShowIds: [] }),
+      verdict('Mercredi', { titleMatch: true, seriesShowIds: [] }),
+      verdict('Dark'),
+    ];
+    expect(netflixCsvShows(groups, verdicts)).toEqual({ showIds: ['a', 'd', 'e', 'f', 'g', 'h'], unlinked: 1, ignored: 1 });
+  });
+
+  it('verdict sans seriesShowIds (service worker d’une version précédente) : showIds', () => {
+    const groups = groupNetflixCsvTitles(['Naruto Shippuden: Saison 1: Épisode 2', 'Naruto Shippuden: Saison 1: Épisode 1']);
+    expect(netflixCsvShows(groups, [verdict('Naruto Shippuden', { showIds: ['a', 'b', 'c'] })])).toEqual({ showIds: ['a', 'b', 'c'], unlinked: 0, ignored: 0 });
+  });
+
+  it('série dont seuls des films sont liés : aucune série à lire, comptée comme ignorée (ni lien de série ni titre)', () => {
+    const groups = groupNetflixCsvTitles(['Bubble: Épisode 1', 'Bubble: Épisode 2']);
+    expect(netflixCsvShows(groups, [verdict('Bubble', { showIds: ['x'], seriesShowIds: [] })])).toEqual({ showIds: [], unlinked: 0, ignored: 1 });
   });
 });

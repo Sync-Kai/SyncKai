@@ -1,6 +1,5 @@
 import type { CrHistoryErrorCode, HistorySeason } from '../crunchyroll/history';
 import { isRecord } from '../../shared/guards';
-import { ANILIST_SEARCHES_PER_REQUEST } from '../../shared/anilist.types';
 import { episodeNumbers, netflixSignals, platformSeasonsOf, type NetflixBookmark, type NetflixShowMetadata } from './metadata';
 import type { Result } from '../../shared/result';
 import type { CompletionTrigger } from '../../shared/settings';
@@ -16,8 +15,9 @@ import { withSignals } from '../../shared/match-signals';
 // Budget de requêtes (≈ 300 titres distincts dans un historique de 1 900 lignes) :
 // 1. lignes : clics sur « Voir plus » du site (6 lignes par clic sur /settings/viewed, ≈ 20 sur l'ancienne page ; au plus
 //    un clic toutes les 500 ms, Netflix répond en ≈ 140 ms onglet visible), aucune requête de SyncKai ;
-// 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST titres par requête GraphQL (alias) → 30 requêtes
-//    de fond pour 300 titres (≈ 1,5 min à 20 requêtes de fond par minute), résultats mis en cache comme searchAnime ;
+// 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST (20) titres par requête GraphQL allégée (alias,
+//    background/anilist/media.ts › searchNetflixFilter) → 15 requêtes de fond pour 300 titres (moins d'une minute à 20
+//    requêtes de fond par minute), résultats gardés 10 min à part (jamais dans le cache du catalogue) ;
 // 3. métadonnées Netflix : une requête par série gardée (lien AniList vers Netflix, ou titre identique), espacées ;
 // 4. analyse : le résolveur de la synchro en direct, saison par saison (recherche du titre anglais, souvent déjà en cache).
 
@@ -312,8 +312,11 @@ export function reduceNetflixShow(show: NetflixShowMetadata, completionPercentag
 
 // ─── Filtre « anime » (service worker) ────────────────────────────────────
 
-/** Titres par message NETFLIX_IMPORT_TITLES = recherches AniList réunies dans UNE requête GraphQL (alias) */
-export const NETFLIX_TITLES_PER_REQUEST = ANILIST_SEARCHES_PER_REQUEST;
+/**
+ * Titres par message NETFLIX_IMPORT_TITLES = recherches AniList réunies dans UNE requête GraphQL allégée (alias,
+ * searchNetflixFilter) : ≈ 19 points par recherche → 380 du plafond AniList de 500 (non mesuré, voir anilist/media.test.ts)
+ */
+export const NETFLIX_TITLES_PER_REQUEST = 20;
 
 /** Fiche AniList portant exactement le titre : structure comparée à la série lue quand AniList ne la lie pas (titleOnlyContradicted) */
 export interface NetflixTitleEntry {
@@ -328,6 +331,8 @@ export interface NetflixTitleEntry {
 /**
  * Verdict du filtre pour un titre de l'historique (recherche AniList du titre affiché) :
  * - showIds : séries Netflix (/title/{id}) liées par les fiches trouvées ; la série lue doit en faire partie ;
+ * - seriesShowIds : les mêmes, sans celles des films, spéciaux et clips (MOVIE, SPECIAL, MUSIC) : séries lues pour la
+ *   recherche d'une série du fichier (history-csv.ts) ; absent (service worker d'une version précédente) : showIds ;
  * - titleMatch : une fiche porte exactement ce titre (sans lien Netflix : « À vérifier », comme en direct) ;
  * - titleEntries : ces fiches au titre exact.
  * Ni l'un ni l'autre : pas un anime (ignoré en silence, aucune requête Netflix).
@@ -335,6 +340,7 @@ export interface NetflixTitleEntry {
 export interface NetflixTitleVerdict {
   title: string;
   showIds: string[];
+  seriesShowIds?: string[];
   titleMatch: boolean;
   titleEntries: NetflixTitleEntry[];
 }

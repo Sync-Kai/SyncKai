@@ -344,9 +344,10 @@ describe('filtre « anime » (verdicts du service worker)', () => {
     expect(keepsShow({ showIds: [], titleMatch: true }, { showId: '81231974' })).toBe(true);
   });
 
-  it('paquets de 10 titres au plus', () => {
+  it('paquets de 20 titres au plus (requête allégée du filtre)', () => {
     expect(isNetflixTitlesPayload({ titles: ['Ranma ½'] })).toBe(true);
-    expect(isNetflixTitlesPayload({ titles: Array.from({ length: 11 }, () => 'x') })).toBe(false);
+    expect(isNetflixTitlesPayload({ titles: Array.from({ length: 20 }, (_, i) => `x${i}`) })).toBe(true);
+    expect(isNetflixTitlesPayload({ titles: Array.from({ length: 21 }, (_, i) => `x${i}`) })).toBe(false);
     expect(isNetflixTitlesPayload({ titles: ['x'.repeat(301)] })).toBe(false);
   });
 });

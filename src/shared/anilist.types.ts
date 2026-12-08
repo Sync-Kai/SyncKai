@@ -7,7 +7,8 @@ import { toSafeUrl } from './url';
 /**
  * Recherches AniList réunies dans UNE requête GraphQL (un alias par recherche, background/anilist/media.ts ›
  * searchAnimeBatch). Complexité mesurée le 2026-10-14 : 35 par recherche, plafond AniList 500 → 14 au plus, 10 gardé (350).
- * Une seule valeur pour le filtre de l'import Netflix (titres par message) et le pré-chargement de l'analyse Crunchyroll / ADN.
+ * Pré-chargement de l'analyse Crunchyroll / ADN ; le filtre de l'import Netflix a sa requête allégée et sa propre valeur
+ * (platforms/netflix/history.ts › NETFLIX_TITLES_PER_REQUEST, 20).
  */
 export const ANILIST_SEARCHES_PER_REQUEST = 10;
 

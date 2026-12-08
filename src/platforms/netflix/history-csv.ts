@@ -72,6 +72,8 @@ export function splitNetflixCsvTitle(title: string): NetflixRowTitle {
 export interface NetflixCsvGroup {
   title: string;
   searches: string[];
+  /** Toutes ses lignes ont un épisode (2 segments ou plus) : la recherche de la série ne lit pas les films liés */
+  series: boolean;
 }
 
 /**
@@ -80,15 +82,17 @@ export interface NetflixCsvGroup {
  * titre entier est cherché aussi.
  */
 export function groupNetflixCsvTitles(titles: readonly string[]): NetflixCsvGroup[] {
-  const groups = new Map<string, { title: string; rows: number; full: string | null }>();
+  const groups = new Map<string, { title: string; rows: number; full: string | null; film: boolean }>();
   for (const title of titles) {
     const { series, season, episode } = splitNetflixCsvTitle(title);
     const key = titleKey(series);
     const group = groups.get(key);
-    if (group) group.rows++;
-    else groups.set(key, { title: series, rows: 1, full: episode !== null && season === null ? clean(title) : null });
+    if (group) {
+      group.rows++;
+      group.film ||= episode === null;
+    } else groups.set(key, { title: series, rows: 1, full: episode !== null && season === null ? clean(title) : null, film: episode === null });
   }
-  return [...groups.values()].map(({ title, rows, full }) => ({ title, searches: rows === 1 && full ? [title, full] : [title] }));
+  return [...groups.values()].map(({ title, rows, full, film }) => ({ title, searches: rows === 1 && full ? [title, full] : [title], series: !film }));
 }
 
 /** Titres distincts à chercher (une recherche AniList chacun), dans l'ordre des séries */
@@ -100,6 +104,8 @@ export function netflixCsvSearches(groups: readonly NetflixCsvGroup[]): string[]
 
 /**
  * Séries Netflix à lire : identifiants liés par les fiches AniList trouvées (distincts, ordre du dernier visionnage).
+ * Recherche d'une série (lignes d'épisode) : liens des seules fiches hors film / spécial / clip (`seriesShowIds` : Naruto
+ * Shippuden lie 8 séries Netflix, films compris, pour 1 vue) ; film (un segment) et titre entier : tous les liens.
  * Une série dont seule une fiche porte le titre, sans lien Netflix, ne peut pas être lue sans identifiant : comptée
  * (`unlinked`, la lecture de la page la retrouve), jamais devinée ni cherchée sur Netflix. Ni lien ni titre : ignorée.
  */
@@ -110,7 +116,11 @@ export function netflixCsvShows(groups: readonly NetflixCsvGroup[], verdicts: re
   let ignored = 0;
   for (const group of groups) {
     const found = group.searches.flatMap((search) => byKey.get(titleKey(search)) ?? []);
-    const ids = found.flatMap((verdict) => verdict.showIds);
+    // Première recherche = la série ; la suivante, le titre entier (film possible)
+    const ids = group.searches.flatMap((search, index) => {
+      const verdict = byKey.get(titleKey(search));
+      return !verdict ? [] : group.series && index === 0 ? (verdict.seriesShowIds ?? verdict.showIds) : verdict.showIds;
+    });
     if (ids.length > 0) ids.forEach((id) => showIds.add(id));
     else if (found.some((verdict) => verdict.titleMatch)) unlinked++;
     else ignored++;
