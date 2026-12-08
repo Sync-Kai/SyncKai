@@ -13,6 +13,8 @@ export interface ImportActions {
   /** « Lire mon historique » dans l'onglet trouvé */
   read(tabId: number): void;
   stopReading(): void;
+  /** « Afficher côte à côte » : onglet Netflix et page d'import replacés, tous deux visibles (lecture ralentie sinon) */
+  sideBySide(tabId: number): void;
   showTab(tabId: number): void;
   reloadTab(tabId: number): void;
   /** « Arrêter » l'analyse ou l'import en cours */

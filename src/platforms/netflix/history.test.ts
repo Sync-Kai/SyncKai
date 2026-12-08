@@ -101,14 +101,18 @@ describe('lignes de l’historique Netflix', () => {
 // ─── Lecture pilotée (faux onglet) ────────────────────────────────────────
 
 /** Onglet simulé : `pages` lignes de plus par clic, `total` lignes au plus ; bouton présent tant qu'il en reste */
-function fakeTab(options: { initial?: number; perClick?: number; total?: number; path?: string; stuck?: boolean; list?: boolean; unknownLabel?: boolean } = {}) {
+function fakeTab(
+  options: { initial?: number; perClick?: number; total?: number; path?: string; stuck?: boolean; list?: boolean; unknownLabel?: boolean; hidden?: (clicks: number) => boolean; onClick?: () => void } = {},
+) {
   const perClick = options.perClick ?? 20;
   const total = options.total ?? 70;
   let rows = options.initial ?? 20;
   let clicks = 0;
   const tab: NetflixTab = {
-    state: () => Promise.resolve({ path: options.path ?? '/viewingactivity', rows, more: !options.unknownLabel && rows < total, gate: false, list: options.list ?? true } satisfies NetflixPageState),
+    state: () =>
+      Promise.resolve({ path: options.path ?? '/viewingactivity', rows, more: !options.unknownLabel && rows < total, gate: false, list: options.list ?? true, hidden: options.hidden?.(clicks) ?? false } satisfies NetflixPageState),
     clickMore: () => {
+      options.onClick?.();
       clicks++;
       if (!options.stuck) rows = Math.min(total, rows + perClick);
       return Promise.resolve(true);
@@ -134,6 +138,31 @@ describe('lecture de l’historique (« Voir plus » jusqu’à la fin)', () => 
     expect(clicks()).toBe(3);
     expect(progress).toEqual([20, 40, 60, 70]);
     expect(time.elapsed()).toBeGreaterThanOrEqual(3 * NETFLIX_CLICK_GAP_MS);
+  });
+
+  it('nouvelles lignes dès le premier relevé : 500 ms entre deux clics (Netflix répond en ≈ 140 ms, relevé du 2026-12-08)', async () => {
+    const time = clock();
+    const at: number[] = [];
+    const { tab } = fakeTab({ perClick: 6, onClick: () => at.push(time.elapsed()) });
+    await readNetflixHistory(tab, { sleep: time.sleep, stopped: () => false }, () => undefined);
+    expect(at.length).toBeGreaterThan(2);
+    const first = at[0] ?? 0;
+    expect(at.slice(0, 3)).toEqual([first, first + 500, first + 1_000]);
+  });
+
+  it('6 lignes par clic sur /settings/viewed : 6 000 lignes (≈ 1 000 clics) lues en entier, sans limite de clics', async () => {
+    const { tab, clicks } = fakeTab({ initial: 6, perClick: 6, total: MAX_NETFLIX_HISTORY_ROWS });
+    const result = await readNetflixHistory(tab, { sleep: clock().sleep, stopped: () => false }, () => undefined);
+    expect(result).toMatchObject({ ok: true, read: { partial: false, moreUnrecognized: false } });
+    expect(result?.ok && result.read.rows).toHaveLength(MAX_NETFLIX_HISTORY_ROWS);
+    expect(clicks()).toBe(999);
+  });
+
+  it('onglet Netflix en arrière-plan pendant les clics : signalé par la progression, puis effacé une fois visible', async () => {
+    const { tab } = fakeTab({ perClick: 10, hidden: (clicks) => clicks === 2 || clicks === 3 });
+    const hidden: boolean[] = [];
+    await readNetflixHistory(tab, { sleep: clock().sleep, stopped: () => false }, (_rows, _clicks, isHidden) => hidden.push(isHidden));
+    expect(hidden).toEqual([false, false, true, true, false, false]);
   });
 
   it('bouton sans effet : NETFLIX_MAX_STALLS clics puis arrêt, historique déclaré partiel', async () => {
@@ -183,14 +212,14 @@ describe('lecture de l’historique (« Voir plus » jusqu’à la fin)', () => 
       expect(await readNetflixHistory(tab, { sleep: clock().sleep, stopped: () => false }, () => undefined)).toEqual({ ok: false, code });
       expect(clicks()).toBe(0);
     }
-    expect(netflixPageProblem({ path: '/viewingactivity', rows: 0, more: false, gate: true, list: false })).toBe('logged-out');
-    expect(netflixPageProblem({ path: '/be-fr/viewingactivity', rows: 3, more: false, gate: false, list: true })).toBeNull();
+    expect(netflixPageProblem({ path: '/viewingactivity', rows: 0, more: false, gate: true, list: false , hidden: false })).toBe('logged-out');
+    expect(netflixPageProblem({ path: '/be-fr/viewingactivity', rows: 3, more: false, gate: false, list: true , hidden: false })).toBeNull();
     // Nouvelle page de l'historique (/viewingactivity y redirige, relevé le 2026-11-13) ; l'ancienne reste acceptée
     for (const path of ['/settings/viewed', '/settings/viewed/', '/fr/settings/viewed']) {
-      expect(netflixPageProblem({ path, rows: 6, more: true, gate: false, list: true }), path).toBeNull();
+      expect(netflixPageProblem({ path, rows: 6, more: true, gate: false, list: true , hidden: false }), path).toBeNull();
     }
-    expect(netflixPageProblem({ path: '/viewingactivity', rows: 6, more: true, gate: false, list: true })).toBeNull();
-    expect(netflixPageProblem({ path: '/settings/profile', rows: 0, more: false, gate: false, list: false })).toBe('wrong-page');
+    expect(netflixPageProblem({ path: '/viewingactivity', rows: 6, more: true, gate: false, list: true , hidden: false })).toBeNull();
+    expect(netflixPageProblem({ path: '/settings/profile', rows: 0, more: false, gate: false, list: false , hidden: false })).toBe('wrong-page');
   });
 
   it('aucune ligne après NETFLIX_READY_TIMEOUT_MS : historique vide (liste présente) ou page modifiée', async () => {
@@ -205,7 +234,11 @@ describe('lecture de l’historique (« Voir plus » jusqu’à la fin)', () => 
   it('réponse inattendue de l’onglet : page modifiée', async () => {
     const tab: NetflixTab = { state: () => Promise.resolve({ path: 42 }), clickMore: () => Promise.resolve(false), rows: () => Promise.resolve([]) };
     expect(await readNetflixHistory(tab, { sleep: clock().sleep, stopped: () => false }, () => undefined)).toEqual({ ok: false, code: 'unavailable' });
-    expect(isNetflixPageState({ path: '/viewingactivity', rows: -1, more: true, gate: false, list: true })).toBe(false);
+    expect(isNetflixPageState({ path: '/viewingactivity', rows: -1, more: true, gate: false, list: true, hidden: false })).toBe(false);
+    // Visibilité de l'onglet revalidée comme le reste (onglet ouvert avant la mise à jour : jamais, executeScript injecte la version courante)
+    expect(isNetflixPageState({ path: '/settings/viewed', rows: 6, more: true, gate: false, list: true })).toBe(false);
+    expect(isNetflixPageState({ path: '/settings/viewed', rows: 6, more: true, gate: false, list: true, hidden: 'yes' })).toBe(false);
+    expect(isNetflixPageState({ path: '/settings/viewed', rows: 6, more: true, gate: false, list: true, hidden: true })).toBe(true);
   });
 });
 

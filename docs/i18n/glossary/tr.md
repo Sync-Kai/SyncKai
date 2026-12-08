@@ -86,6 +86,7 @@ Binding for every change to `src/i18n/locales/tr.json` and `public/_locales/tr/m
 | Your rating? | Puanın kaç? |
 | To check | Doğrulanacak |
 | Netflix "Viewing activity" page | İzleme etkinliği; former page name, no longer quoted since 2026-11-13: generic « izleme geçmişi sayfası » |
+| Netflix import windows: side by side / in the background (hidden tab) | yan yana / arka planda (button « Yan yana göster »; `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`, 2026-12-08) |
 | Firefox "Manage Extension Shortcuts" | Uzantı kısayollarını yönet |
 
 ## 3. Conventions

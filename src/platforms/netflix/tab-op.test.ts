@@ -56,7 +56,7 @@ describe('netflixTabOp (exécutée dans l’onglet Netflix)', () => {
 
   it('état de la page, puis un clic sur « Voir plus » et sur RIEN d’autre', () => {
     const page = fakeNetflixPage();
-    expect(netflixTabOp('state', 'synckai.test.hook', '')).toEqual({ path: '/viewingactivity', rows: 2, more: true, gate: false, list: true });
+    expect(netflixTabOp('state', 'synckai.test.hook', '')).toEqual({ path: '/viewingactivity', rows: 2, more: true, gate: false, list: true, hidden: false });
     expect(netflixTabOp('click', 'synckai.test.hook', '')).toBe(true);
     expect(page.buttons.map((b) => [b.textContent.trim(), b.clicks])).toEqual([
       ['Masquer dans l’historique', 0],
@@ -154,7 +154,13 @@ describe('netflixTabOp sur la page /settings/viewed', () => {
 
   it('état : 6 lignes, « Voir plus » présent, liste présente', () => {
     viewedPage();
-    expect(netflixTabOp('state', 'synckai.test.hook', '')).toEqual({ path: '/settings/viewed', rows: 6, more: true, gate: false, list: true });
+    expect(netflixTabOp('state', 'synckai.test.hook', '')).toEqual({ path: '/settings/viewed', rows: 6, more: true, gate: false, list: true, hidden: false });
+  });
+
+  it('état : onglet en arrière-plan (document.visibilityState « hidden » : minuteries et rendu ralentis par le navigateur)', () => {
+    viewedPage();
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    expect(netflixTabOp('state', 'synckai.test.hook', '')).toMatchObject({ rows: 6, hidden: true });
   });
 
   it('lignes : { href, text } du lien du titre (href absolu)', () => {

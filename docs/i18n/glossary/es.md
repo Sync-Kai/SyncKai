@@ -96,6 +96,7 @@ Binding for every change to `src/i18n/locales/es.json` and `public/_locales/es/m
 - "Show more" button at the bottom of netflix.com/viewingactivity: **Mostrar más** (Netflix Help Center, es-ES article on viewing activity: « Si ves una lista limitada, usa el botón Mostrar más. »).
 - "Viewing activity" page: **Actividad de visionado** (same article: « Abre Actividad de visionado »).
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « la página del historial de visionado ».
+- Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **lado a lado** (button « Mostrar lado a lado »); a hidden tab is in the background **en segundo plano**.
 
 ## Development builds only
 

@@ -103,6 +103,7 @@ The add buttons of the “On this page” card use the bare status names (`page.
 
 - Name of the Viewing activity page in Dutch: Kijkactiviteit.
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « de pagina met je kijkgeschiedenis ».
+- Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **naast elkaar** (button « Naast elkaar tonen »); a hidden tab is in the background **op de achtergrond**.
 - Label of the “Show more” button at the bottom of netflix.com/viewingactivity in Dutch: **Meer weergeven** (Netflix's Dutch help centre, help.netflix.com/nl/node/101917, step 4: “Gebruik de knop Meer weergeven als je een lijst met beperkte titels ziet”; English page: “use the Show More button”). `crImport.netflix.rule` quotes it: “met de knop ‘Meer weergeven’”. Not verified on the live site with a Dutch profile.
 - Developer note (review of 2026-10-14): the import only clicks buttons whose text is in the list of `netflixTabOp` (`src/platforms/netflix/tab-op.ts`); “meer weergeven” was added to it in the final pass of 2026-10-14, so a Dutch Netflix profile reads the whole history.
 

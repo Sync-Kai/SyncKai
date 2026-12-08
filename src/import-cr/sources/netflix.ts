@@ -48,6 +48,51 @@ function netflixTab(tabId: number): NetflixTab & { show: (movieId: string) => Pr
   return { state: () => run('state'), clickMore: () => run('click'), rows: () => run('rows'), show: (movieId) => run('show', movieId) };
 }
 
+/** Position et taille d'une fenêtre (pixels d'écran) */
+export interface WindowBounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Zone disponible de l'écran → moitié gauche pour la page d'import, moitié droite (pixel de reste compris) pour Netflix */
+export function sideBySideBounds(area: WindowBounds): { page: WindowBounds; netflix: WindowBounds } {
+  const half = Math.floor(area.width / 2);
+  return {
+    page: { left: area.left, top: area.top, width: half, height: area.height },
+    netflix: { left: area.left + half, top: area.top, width: area.width - half, height: area.height },
+  };
+}
+
+/** Fenêtre remise en taille normale (agrandie ou réduite : position ignorée), puis placée */
+async function placeWindow(windowId: number, bounds: WindowBounds & { focused?: boolean }): Promise<void> {
+  await chrome.windows.update(windowId, { state: 'normal' });
+  await chrome.windows.update(windowId, bounds);
+}
+
+/**
+ * Onglet Netflix et page d'import côte à côte, tous deux visibles : un onglet caché (autre onglet devant, fenêtre couverte
+ * ou réduite) voit ses minuteries et son rendu ralentis par le navigateur (1 410 lignes en 53 min, relevé du 2026-12-08).
+ * L'onglet Netflix passe dans sa propre fenêtre (jamais l'onglet actif de la fenêtre de la page d'import, qui serait alors
+ * cachée à son tour). Aucune permission (windows, tabs.get / query sans URL). Échec (Firefox, gestionnaire de fenêtres) :
+ * journalisé seulement, la lecture continue.
+ */
+export async function arrangeSideBySide(tabId: number): Promise<void> {
+  try {
+    // availLeft / availTop : hors de lib.dom, présents sur Chrome et Firefox
+    const area: Screen & { availLeft?: number; availTop?: number } = screen;
+    const bounds = sideBySideBounds({ left: area.availLeft ?? 0, top: area.availTop ?? 0, width: area.availWidth, height: area.availHeight });
+    const [own, tab] = await Promise.all([chrome.windows.getCurrent(), chrome.tabs.get(tabId)]);
+    const neighbours = await chrome.tabs.query({ windowId: tab.windowId });
+    if (neighbours.length > 1) await chrome.windows.create({ tabId, ...bounds.netflix });
+    else await placeWindow(tab.windowId, bounds.netflix);
+    if (own.id !== undefined) await placeWindow(own.id, { ...bounds.page, focused: true });
+  } catch (error: unknown) {
+    log.warn('Fenêtres côte à côte impossibles :', error instanceof Error ? error.message : String(error));
+  }
+}
+
 /** Filtre « anime » d'un paquet de titres (service worker), retenté après une erreur passagère (quota, réseau, réveil) */
 async function checkTitles(titles: string[], stopped: () => boolean, signal: AbortSignal): Promise<{ ok: true; data: NetflixTitleVerdict[] } | { ok: false; message: string } | null> {
   for (let attempt = 0; ; attempt++) {
@@ -91,7 +136,8 @@ async function readNetflix(tabId: number, ctx: ReadContext): Promise<ReadOutcome
   };
   const tab = netflixTab(tabId);
   try {
-    const read = await readNetflixHistory(tab, { sleep: (ms) => sleep(ms, ctx.signal), stopped }, (rows) => update({ done: rows }));
+    await arrangeSideBySide(tabId);
+    const read = await readNetflixHistory(tab, { sleep: (ms) => sleep(ms, ctx.signal), stopped }, (rows, _clicks, hidden) => update({ done: rows, hidden }));
     if (read === null || stopped()) return STOPPED;
     if (!read.ok) return { kind: 'failed', error: readErrorText(netflixSource, read.code), reloadTabId: read.code === 'unavailable' ? tabId : null };
     const { rows, clicks, partial, moreUnrecognized } = read.read;

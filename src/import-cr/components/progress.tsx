@@ -67,7 +67,7 @@ function Head({ text, leading, stop }: { text: string; leading?: ComponentChildr
 }
 
 /** Étape 2 : lecture de l'historique dans l'onglet de la plateforme */
-export function ReadingCard({ step, platform, onStop }: { step: ReadingStep; platform: ImportPlatform; onStop: () => void }) {
+export function ReadingCard({ step, platform, onStop, onSideBySide }: { step: ReadingStep; platform: ImportPlatform; onStop: () => void; onSideBySide: () => void }) {
   const stop = { focusKey: 'cr-read-stop', onClick: onStop };
   if (step.kind === 'reading') {
     const { text, progress } = readingStatus(step, PLATFORMS[platform].label);
@@ -104,6 +104,10 @@ export function ReadingCard({ step, platform, onStop }: { step: ReadingStep; pla
           ),
         )}
       </ol>
+      {/* Onglet Netflix caché pendant les clics : minuteries ralenties par le navigateur */}
+      {step.phase === 'rows' && step.hidden === true && (
+        <Alert tone="warn" icon="window" message={t('crImport.netflix.hidden')} action={{ label: t('crImport.netflix.sideBySide'), focusKey: 'cr-side-by-side', onClick: onSideBySide }} />
+      )}
       <Hint icon="window" text={t('crImport.netflix.keepTab')} />
     </section>
   );

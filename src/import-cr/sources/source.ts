@@ -14,8 +14,8 @@ const log = createLogger('import-cr');
 export type ReadProgress =
   /** Crunchyroll / ADN : pages lues, puis saisons dont la numérotation est vérifiée */
   | { kind: 'reading'; pages: number; items: number; lookups: number; lookupsTotal: number }
-  /** Netflix : lignes chargées (« Voir plus »), puis titres filtrés sur AniList, puis séries lues sur Netflix */
-  | { kind: 'netflix'; phase: 'rows' | 'titles' | 'shows'; done: number; total: number };
+  /** Netflix : lignes chargées (« Voir plus »), puis titres filtrés sur AniList, puis séries lues sur Netflix ; `hidden` : onglet Netflix en arrière-plan pendant les lignes */
+  | { kind: 'netflix'; phase: 'rows' | 'titles' | 'shows'; done: number; total: number; hidden?: boolean };
 
 /** Fin de la lecture : historique réduit par saison, retour à l'écran de connexion (message, onglet à recharger), ou arrêt */
 export type ReadOutcome =

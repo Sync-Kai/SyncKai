@@ -125,6 +125,9 @@ describe('page d’import : lecture de l’historique', () => {
     step = readStep(step, { kind: 'netflix', phase: 'titles', done: 0, total: 41 }, 9);
     expect(step).toEqual({ kind: 'netflix', phase: 'titles', done: 0, total: 41, rows: 45, titles: 41, tabId: 9 });
     expect(readStep(step, { kind: 'netflix', phase: 'shows', done: 1, total: 3 }, 9)).toMatchObject({ phase: 'shows', rows: 45, titles: 41 });
+    // Onglet Netflix en arrière-plan pendant les lignes : relayé à l'écran (avertissement), effacé une fois visible
+    expect(readStep(connectStep(), { kind: 'netflix', phase: 'rows', done: 60, total: 0, hidden: true }, 9)).toMatchObject({ hidden: true, rows: 60 });
+    expect(readStep(step, { kind: 'netflix', phase: 'rows', done: 66, total: 0, hidden: false }, 9)).toMatchObject({ hidden: false, rows: 66 });
     // Crunchyroll / ADN : progression telle quelle
     expect(readStep(connectStep(), { kind: 'reading', pages: 1, items: 100, lookups: 0, lookupsTotal: 0 }, 7)).toEqual({ kind: 'reading', pages: 1, items: 100, lookups: 0, lookupsTotal: 0, tabId: 7 });
   });

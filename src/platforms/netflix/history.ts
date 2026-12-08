@@ -14,7 +14,8 @@ import { withSignals } from '../../shared/match-signals';
 // même pipeline que Crunchyroll et ADN. Numérotation et clés identiques à la synchro en direct (platforms/netflix/metadata.ts).
 //
 // Budget de requêtes (≈ 300 titres distincts dans un historique de 1 900 lignes) :
-// 1. lignes : clics sur « Voir plus » du site (≈ 20 lignes par clic, au plus un par seconde), aucune requête de SyncKai ;
+// 1. lignes : clics sur « Voir plus » du site (6 lignes par clic sur /settings/viewed, ≈ 20 sur l'ancienne page ; au plus
+//    un clic toutes les 500 ms, Netflix répond en ≈ 140 ms onglet visible), aucune requête de SyncKai ;
 // 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST titres par requête GraphQL (alias) → 30 requêtes
 //    de fond pour 300 titres (≈ 1,5 min à 20 requêtes de fond par minute), résultats mis en cache comme searchAnime ;
 // 3. métadonnées Netflix : une requête par série gardée (lien AniList vers Netflix, ou titre identique), espacées ;
@@ -113,12 +114,14 @@ export interface NetflixPageState {
   gate: boolean;
   /** Liste de l'historique présente (vide : aucun visionnage) */
   list: boolean;
+  /** Onglet en arrière-plan (document.visibilityState) : le navigateur ralentit ses minuteries et son rendu */
+  hidden: boolean;
 }
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
 export function isNetflixPageState(value: unknown): value is NetflixPageState {
-  return isRecord(value) && typeof value.path === 'string' && isCount(value.rows) && typeof value.more === 'boolean' && typeof value.gate === 'boolean' && typeof value.list === 'boolean';
+  return isRecord(value) && typeof value.path === 'string' && isCount(value.rows) && typeof value.more === 'boolean' && typeof value.gate === 'boolean' && typeof value.list === 'boolean' && typeof value.hidden === 'boolean';
 }
 
 /** Page de l'historique du profil : /settings/viewed (depuis le 2026-11-13) ou l'ancienne /viewingactivity, éventuellement précédées du pays */
@@ -131,14 +134,12 @@ export function netflixPageProblem(state: NetflixPageState): CrHistoryErrorCode 
   return ACTIVITY_PATH.test(state.path) ? null : 'wrong-page';
 }
 
-/** Au plus un clic par seconde ; nouvelles lignes attendues au plus 8 s, vérifiées toutes les 250 ms */
-export const NETFLIX_CLICK_GAP_MS = 1_000;
+/** Au plus un clic toutes les 500 ms (Netflix répond en ≈ 140 ms, onglet visible, 2026-12-08) ; nouvelles lignes attendues au plus 8 s, vérifiées toutes les 250 ms */
+export const NETFLIX_CLICK_GAP_MS = 500;
 export const NETFLIX_GROWTH_TIMEOUT_MS = 8_000;
 export const NETFLIX_POLL_MS = 250;
-/** Clics de suite sans nouvelle ligne avant d'abandonner (historique déclaré partiel) */
+/** Clics de suite sans nouvelle ligne avant d'abandonner (historique déclaré partiel) ; borne aussi le nombre de clics avec MAX_NETFLIX_HISTORY_ROWS */
 export const NETFLIX_MAX_STALLS = 3;
-/** Garde-fou : clics au plus (≈ 20 lignes par clic) */
-export const NETFLIX_MAX_CLICKS = 400;
 /** Lignes de la première page de l'historique : au-delà, Netflix affiche « Voir plus » */
 export const NETFLIX_PAGE_ROWS = 20;
 /** Attente des premières lignes (page en cours de chargement) */
@@ -160,7 +161,7 @@ export interface NetflixReadDeps {
 export interface NetflixHistoryRead {
   rows: NetflixHistoryRow[];
   clicks: number;
-  /** Bouton toujours là après NETFLIX_MAX_STALLS clics sans effet, ou limite atteinte : historique le plus ancien non lu */
+  /** Bouton toujours là après NETFLIX_MAX_STALLS clics sans effet, ou limite de lignes atteinte : historique le plus ancien non lu */
   partial: boolean;
   /**
    * Aucun bouton reconnu sur une première page pleine (≥ NETFLIX_PAGE_ROWS lignes) : profil Netflix dans une langue dont
@@ -181,10 +182,11 @@ async function readState(tab: NetflixTab): Promise<NetflixPageState | null> {
 /**
  * Lit tout l'historique : attend les premières lignes, puis clique sur « Voir plus » tant qu'il existe. Après chaque clic,
  * attend de nouvelles lignes (au plus NETFLIX_GROWTH_TIMEOUT_MS) et au moins NETFLIX_CLICK_GAP_MS. Arrêt : bouton absent
- * (fin de l'historique), MAX_NETFLIX_HISTORY_ROWS lignes, NETFLIX_MAX_CLICKS clics ou NETFLIX_MAX_STALLS clics de suite sans
- * nouvelle ligne (ces trois cas : partiel). Les erreurs de l'onglet (fermé, rechargé) sont levées.
+ * (fin de l'historique), MAX_NETFLIX_HISTORY_ROWS lignes ou NETFLIX_MAX_STALLS clics de suite sans nouvelle ligne (ces deux
+ * cas : partiel) : pas de limite de clics, chaque clic utile ajoute au moins une ligne. La progression signale un onglet en
+ * arrière-plan (lecture ralentie). Les erreurs de l'onglet (fermé, rechargé) sont levées.
  */
-export async function readNetflixHistory(tab: NetflixTab, deps: NetflixReadDeps, onProgress: (rows: number, clicks: number) => void): Promise<NetflixReadResult> {
+export async function readNetflixHistory(tab: NetflixTab, deps: NetflixReadDeps, onProgress: (rows: number, clicks: number, hidden: boolean) => void): Promise<NetflixReadResult> {
   // a) Page prête
   let state: NetflixPageState | null = null;
   for (let waited = 0; ; waited += NETFLIX_POLL_MS) {
@@ -207,10 +209,10 @@ export async function readNetflixHistory(tab: NetflixTab, deps: NetflixReadDeps,
   let partial = false;
   for (;;) {
     const before = state.rows;
-    onProgress(before, clicks);
+    onProgress(before, clicks, state.hidden);
     // Vérifié juste avant chaque clic : « Arrêter » n'est jamais suivi d'un clic de plus
     if (deps.stopped()) return null;
-    if (before >= MAX_NETFLIX_HISTORY_ROWS || clicks >= NETFLIX_MAX_CLICKS) {
+    if (before >= MAX_NETFLIX_HISTORY_ROWS) {
       partial = state.more;
       break;
     }

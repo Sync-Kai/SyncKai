@@ -85,6 +85,7 @@ Binding for every change to `src/i18n/locales/vi.json` and `public/_locales/vi/m
 | default entry page (`settings.entry.label`) | **Mở mục trên** (followed by the AniList / MAL control) | |
 | no equivalent (MAL chip) | **không có mục** ("MAL không có mục") | |
 | Netflix "Viewing activity" page | **trang Hoạt động xem** | Netflix's Vietnamese name (section 4); former page name, no longer quoted since 2026-11-13: generic « trang lịch sử xem » |
+| Netflix import windows: side by side / in the background (hidden tab) | cạnh nhau / chạy nền | Button « Hiển thị cạnh nhau »; `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide` (2026-12-08) |
 | absolute numbering | **đánh số liên tục** | Clearer than "tuyệt đối" |
 | special / movie (formats) | **Đặc biệt** / **Movie** | Fans say "movie", "OVA" |
 | unexpected error | **lỗi không mong muốn** | |

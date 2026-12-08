@@ -18,7 +18,7 @@ export type NetflixTabOp = 'state' | 'click' | 'rows' | 'show';
  * Netflix (pas celle de SyncKai) : FR / EN / DE relevés sur le site, les autres
  * d'après l'article d'aide officiel de Netflix (help.netflix.com/<langue>/node/101917) ; langue absente (chinois
  * simplifié, coréen : libellé non vérifié) → bouton jamais trouvé, seules les premières lignes sont lues.
- * - state : chemin, lignes affichées, bouton présent, choix du profil affiché, liste présente ;
+ * - state : chemin, lignes affichées, bouton présent, choix du profil affiché, liste présente, onglet en arrière-plan ;
  * - click : un clic sur « Voir plus » (true s'il existait) ;
  * - rows  : { href, text } du lien de chaque ligne ;
  * - show  : métadonnées réduites de la série de `movieId`, AVEC les points de lecture, demandées par le script de contenu
@@ -71,6 +71,7 @@ export function netflixTabOp(op: NetflixTabOp, hook: string, movieId: string): u
       more: more() !== undefined,
       gate: document.querySelector('.profile-gate-container, .list-profiles') !== null,
       list: document.querySelector('.retable, [data-uia="viewing-activity-page+container"]') !== null,
+      hidden: document.visibilityState === 'hidden',
     };
   }
   if (op === 'click') {

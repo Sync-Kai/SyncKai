@@ -10,6 +10,7 @@ import { STORAGE_KEYS } from '../protocol/storage-keys';
 import type { ImportActions } from './actions';
 import { mountImportApp } from './components/import-app';
 import { isSelectable, partialNotice, reviewsPayload } from './preview';
+import { arrangeSideBySide } from './sources/netflix';
 import { findSourceTab } from './sources/source';
 import { SOURCES } from './sources/registry';
 import { platformParams } from './sources/sites';
@@ -332,6 +333,7 @@ const actions: ImportActions = {
   requestAccess,
   read: startReading,
   stopReading,
+  sideBySide: (tabId) => void arrangeSideBySide(tabId),
   showTab,
   reloadTab,
   cancelJob: () => void cancelJob(),

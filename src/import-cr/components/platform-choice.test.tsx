@@ -26,6 +26,7 @@ function actions(): ImportActions {
     requestAccess: vi.fn(),
     read: vi.fn(),
     stopReading: vi.fn(),
+    sideBySide: vi.fn(),
     showTab: vi.fn(),
     reloadTab: vi.fn(),
     cancelJob: vi.fn(),

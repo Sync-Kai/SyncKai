@@ -44,7 +44,7 @@ export function ImportApp({ actions }: { actions: ImportActions }) {
       case 'choose':
         return page.step.kind === 'connect' ? <PlatformChoice page={page} step={page.step} actions={actions} /> : null;
       case 'reading':
-        return <ReadingCard step={screen.step} platform={platform} onStop={actions.stopReading} />;
+        return <ReadingCard step={screen.step} platform={platform} onStop={actions.stopReading} onSideBySide={() => actions.sideBySide(screen.step.tabId)} />;
       case 'starting':
         return <StartingCard />;
       case 'analyzing':

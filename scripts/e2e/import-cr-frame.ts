@@ -235,7 +235,7 @@ const netflixRows = (): { href: string; text: string }[] =>
 
 /** chrome.scripting.executeScript simulé : la fonction injectée (netflixTabOp) est identifiée par son opération */
 function netflixScript(op: unknown, movieId: unknown): unknown {
-  if (op === 'state') return { path: '/viewingactivity', rows: netflixPage.rows, more: netflixPage.rows < NETFLIX_TOTAL, gate: false, list: true };
+  if (op === 'state') return { path: '/viewingactivity', rows: netflixPage.rows, more: netflixPage.rows < NETFLIX_TOTAL, gate: false, list: true, hidden: false };
   if (op === 'click') {
     netflixPage.clicks++;
     netflixPage.rows = Math.min(NETFLIX_TOTAL, netflixPage.rows + 20);
