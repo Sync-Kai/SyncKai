@@ -128,7 +128,8 @@ async function loadNetflixShow(tab: ReturnType<typeof netflixTab>, group: Pick<N
 }
 
 type NetflixProgress = Extract<ReadProgress, { kind: 'netflix' }>;
-type ShowCandidate = Pick<NetflixTitleGroup, 'movieIds'> & { verdict: NetflixTitleVerdict };
+/** `viaLink` : identifiant lié sur AniList demandé tel quel (fichier) ; Netflix peut renvoyer une autre série (identifiant d'une autre région) */
+type ShowCandidate = Pick<NetflixTitleGroup, 'movieIds'> & { verdict: NetflixTitleVerdict; viaLink?: boolean };
 const STOPPED: ReadOutcome = { kind: 'stopped' };
 
 /** Progression publiée (rien après l'arrêt) */
@@ -180,7 +181,9 @@ async function readShows(
     if (stopped()) return STOPPED;
     if (show === 'absent' || show === 'silent') return { kind: 'failed', error: t('crImport.read.error.noScript', sourceParams(netflixSource)), reloadTabId: tabId };
     // Série lue liée sur AniList (ou au même titre) ; deux titres de l'historique peuvent mener à la même série
-    if (show && keepsShow(candidate.verdict, show)) shows.set(show.showId, { show, verdict: candidate.verdict });
+    // Fichier : la série renvoyée pour un lien AniList est gardée même sous un autre identifiant (relevé : Ranma ½ 81301833 → 81171925), liée comme telle
+    if (show && candidate.viaLink) shows.set(show.showId, { show, verdict: { ...candidate.verdict, showIds: [...candidate.verdict.showIds, show.showId] } });
+    else if (show && keepsShow(candidate.verdict, show)) shows.set(show.showId, { show, verdict: candidate.verdict });
     else if (read.countMissing) ignored++;
     update({ done: index + 1 });
   }
@@ -256,8 +259,8 @@ export async function readNetflixFile(tabId: number, file: Blob, ctx: ReadContex
     const verdicts = await filterTitles(netflixCsvSearches(groups), ctx, update);
     if (!Array.isArray(verdicts)) return verdicts;
     const { showIds, unlinked, ignored } = netflixCsvShows(groups, verdicts);
-    // Série lue par l'identifiant que lie AniList : gardée seulement si Netflix renvoie bien cette série
-    const candidates = showIds.map((id) => ({ movieIds: [id], verdict: { title: id, showIds: [id], titleMatch: false, titleEntries: [] } }));
+    // Série lue par l'identifiant que lie AniList (Netflix peut la renvoyer sous l'identifiant de la région du profil)
+    const candidates = showIds.map((id) => ({ movieIds: [id], verdict: { title: id, showIds: [id], titleMatch: false, titleEntries: [] }, viaLink: true }));
     const notice = unlinked > 0 ? tp('crImport.netflix.unlinked', unlinked) : undefined;
     return await readShows(tabId, candidates, ctx, update, { items: csv.titles.length, pages: 1, partial: csv.partial, ignored, countMissing: false, titles: groups.length, ...(notice ? { notice } : {}) });
   } catch (error: unknown) {

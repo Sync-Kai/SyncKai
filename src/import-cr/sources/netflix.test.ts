@@ -132,6 +132,15 @@ describe('lecture Netflix depuis le fichier', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('lien AniList que Netflix renvoie vers une autre série (relevé du 2026-12-08 : Ranma ½ 81301833 → 81171925, 6 positions) : la série renvoyée est gardée', async () => {
+    const { executeScript } = browser({ 'Ranma ½': { showIds: ['81301833'] } });
+    executeScript.mockImplementation((injection: { target: { tabId: number }; args: unknown[] }) =>
+      Promise.resolve([{ result: injection.args[2] === '81301833' ? { ...ranmaShow(), showId: '81171925' } : null }]),
+    );
+    const outcome = await read(new Blob([CSV], { type: 'text/csv' }));
+    expect(outcome).toMatchObject({ kind: 'done', history: { seasons: [{ seriesId: '81171925', seasonNumber: 1, episodeNumber: 5 }] } });
+  });
+
   it('filtre AniList, puis métadonnées par identifiant lié sur AniList seulement, puis analyse ; titre seul compté, jamais demandé', async () => {
     const { searched, shows, windows } = browser({
       'Ranma ½': { showIds: ['81301833'] },
