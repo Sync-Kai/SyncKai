@@ -146,6 +146,14 @@ describe('createNetflixBridgeClient', () => {
     expect(await client.loadHistory('../1', signal())).toBeNull();
   });
 
+  it('import depuis le fichier : identifiant de la SÉRIE demandé (lien AniList), la série elle-même acceptée ; une autre série refusée (relevé du 2026-12-08 : 38 séries lues, toutes null)', async () => {
+    const { requests, ...page } = setup(() => ({ ok: true, data: SHOW }));
+    const client = createNetflixBridgeClient({ ...page, newId });
+    expect(await client.loadHistory(SHOW.showId, signal())).toEqual(SHOW);
+    expect(requests).toHaveLength(1);
+    expect(await client.loadHistory('81171925', signal())).toBeNull();
+  });
+
   it('le délai d’une tentative dépasse celui du fetch côté MAIN', () => {
     expect(NETFLIX_ATTEMPT_TIMEOUT_MS).toBeGreaterThan(NETFLIX_FETCH_TIMEOUT_MS);
   });

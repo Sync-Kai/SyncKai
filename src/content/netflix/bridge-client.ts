@@ -59,10 +59,14 @@ export function containsMovie(show: NetflixShowMetadata, movieId: string): boole
   return show.seasons.some((season) => season.episodes.some((episode) => episode.id === movieId));
 }
 
-/** Réponse attendue : la série contenant la vidéo (lecture), ou la série elle-même (page de série) */
-type Wanted = 'movie' | 'show';
+/**
+ * Réponse attendue : la série contenant la vidéo (lecture), la série elle-même (page de série), ou l'une ou l'autre
+ * (import : identifiant d'épisode lu sur la page d'historique, ou de série lié sur AniList pour le fichier)
+ */
+type Wanted = 'movie' | 'show' | 'history';
 
-const accepts = (show: NetflixShowMetadata, id: string, wanted: Wanted): boolean => (wanted === 'show' ? show.showId === id : containsMovie(show, id));
+const accepts = (show: NetflixShowMetadata, id: string, wanted: Wanted): boolean =>
+  wanted === 'show' ? show.showId === id : containsMovie(show, id) || (wanted === 'history' && show.showId === id);
 
 function retryable(response: Extract<NetflixBridgeResponse, { ok: false }>): boolean {
   if (response.error === 'network') return true;
@@ -183,6 +187,6 @@ export function createNetflixBridgeClient(options: NetflixBridgeClientOptions): 
     peek,
     loadShow: (showId, signal) => request(showId, 'show', signal),
     peekShow,
-    loadHistory: (movieId, signal) => (NETFLIX_MOVIE_ID_REGEX.test(movieId) ? untilAborted(fetchShow(movieId, 'movie', true), signal) : Promise.resolve(null)),
+    loadHistory: (movieId, signal) => (NETFLIX_MOVIE_ID_REGEX.test(movieId) ? untilAborted(fetchShow(movieId, 'history', true), signal) : Promise.resolve(null)),
   };
 }
