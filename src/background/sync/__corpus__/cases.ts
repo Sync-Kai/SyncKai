@@ -967,6 +967,31 @@ export const CASES: readonly CorpusCase[] = [
     expected: low(6922, 1),
   },
   {
+    id: 'pv-infinity-castle-movie-fr',
+    kind: 'episode',
+    note: 'Film « Demon Slayer: Kimetsu no Yaiba La Forteresse infinie I » sur Prime Video, profil français (relevé du propriétaire, 2026-12-07) : la recherche AniList du titre localisé ne trouve rien (« No AniList entry found ») ; le titre sans son dernier mot est un synonyme de 178788 (MOVIE 2025, 155 min).',
+    anilist: 'demon-slayer',
+    episode: {
+      platform: 'prime',
+      episodeId: 'amzn1.dv.gti.corpus-infinity-castle',
+      seriesId: null,
+      seriesSlug: null,
+      animeTitle: 'Demon Slayer: Kimetsu no Yaiba La Forteresse infinie I',
+      seasonNumber: null,
+      seasonTitle: null,
+      seasonEpisodeNumber: 1,
+      displayedEpisodeNumber: 1,
+      episodeTitle: null,
+      url: 'https://www.primevideo.com/detail/0PRIMEINFINITYCASTLE000000',
+      primeAnime: 'anime',
+    },
+    signals: { format: 'movie', seasons: [{ seq: 1, year: 2025 }], episodeDurationS: 9281, source: 'relevé 2026-12-03 (fixture infinityCastleDetail) : titleType « movie », releaseYear 2025, duration 9281 s (non envoyée pour un film)' },
+    searches: ['Demon Slayer: Kimetsu no Yaiba La Forteresse infinie I', 'Demon Slayer: Kimetsu no Yaiba La Forteresse infinie'],
+    // Titre localisé introuvable : titre raccourci d'un mot, seul film 2025 de la réponse ; l'année vient du pont de la page
+    // (décision 1, SEC-01) : à vérifier
+    expected: low(178788, 1),
+  },
+  {
     id: 'pv-bumpkin-s1e3',
     kind: 'episode',
     note: 'From Old Country Bumpkin to Master Swordsman S1E3 : pas de genre av_genre_anime, piste 日本語 → animation-ja (relevé 2026-10-14).',

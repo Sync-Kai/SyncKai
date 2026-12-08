@@ -1,0 +1,13 @@
+{
+  "fetchedAt": "2026-12-08",
+  "searches": {
+    "Demon Slayer: Kimetsu no Yaiba La Forteresse infinie I": [],
+    "Demon Slayer: Kimetsu no Yaiba La Forteresse infinie": [178788]
+  },
+  "byIds": {
+
+  },
+  "media": [
+    {"id":178788,"idMal":59192,"format":"MOVIE","episodes":1,"startDate":{"year":2025,"month":7,"day":18},"seasonYear":2025,"title":{"romaji":"Kimetsu no Yaiba: Mugenjou-hen Movie 1 - Akaza Sairai","english":"Demon Slayer: Kimetsu no Yaiba Infinity Castle","native":"劇場版「鬼滅の刃」無限城編 第一章 猗窩座再来","userPreferred":"Kimetsu no Yaiba: Mugenjou-hen Movie 1 - Akaza Sairai"},"synonyms":["Demon Slayer: Kimetsu no Yaiba La Forteresse infinie","Demon Slayer: Kimetsu no Yaiba Castelo Infinito","Клинок, Рассекающий Демонов: Бесконечный Замок"],"relations":{"edges":[{"relationType":"PREQUEL","node":{"id":166240,"type":"ANIME","format":"TV"}},{"relationType":"SEQUEL","node":{"id":195200,"type":"ANIME","format":"MOVIE"}}]},"externalLinks":[{"url":"https://www.crunchyroll.com/series/G8DHV7809/demon-slayer-kimetsu-no-yaiba-infinity-castle-i"},{"url":"https://www.netflix.com//title/82723106"}],"signals":{"duration":155,"countryOfOrigin":"JP","status":"FINISHED","seasonYear":2025,"endDate":{"year":2025,"month":7,"day":18}}}
+  ]
+}

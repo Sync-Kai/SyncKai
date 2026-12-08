@@ -1,4 +1,5 @@
 import type { EpisodeInfo } from '../../shared/episode.types';
+import type { PlatformSignals } from '../../shared/match-signals';
 import { PLATFORMS, type StreamingPlatform } from '../../platforms/registry';
 import { STREAMING_PLATFORMS } from '../../platforms/ids';
 import { normalizeTitle, slugSearchTitle, withoutDiacritics } from '../../shared/title';
@@ -28,6 +29,8 @@ const MAX_FETCH_ROUNDS = 2;
  * que le cumul parte de la 1re saison (Slime : saison 2 → OVA « Coleus no Yume » → saison 1)
  */
 const MAX_PREQUEL_ROUNDS = 4;
+/** Recherches de plus d'un film introuvable sous son titre (titre raccourci d'un mot à chaque fois, 2 mots au moins) */
+const MAX_SHORTENED_SEARCHES = 3;
 
 export interface CollectedCandidates {
   candidates: MediaCandidate[];
@@ -41,7 +44,7 @@ export interface CollectedCandidates {
  * `url` (page de lecture Prime Video) : page de détail de la saison, dont l'identifiant rend certain un lien AniList vers elle.
  */
 export type SeriesQuery = Pick<EpisodeInfo, 'platform' | 'seriesId' | 'seriesSlug' | 'animeTitle' | 'seasonTitle' | 'platformSeasons'> &
-  Partial<Pick<EpisodeInfo, 'seasonEpisodeNumber' | 'displayedEpisodeNumber' | 'url'>> & { episodeId?: string | null };
+  Partial<Pick<EpisodeInfo, 'seasonEpisodeNumber' | 'displayedEpisodeNumber' | 'url' | 'signals'>> & { episodeId?: string | null };
 
 /**
  * Requête au catalogue demandée par la collecte des candidats : recherches d'une même étape (envoyées ensemble) ou fiches
@@ -280,6 +283,21 @@ export function* candidateSteps(episode: SeriesQuery): CandidateSteps {
     searched.add(query.toLowerCase());
     set = classify(set, ctx, (yield { kind: 'search', queries: [query] })[0] ?? []);
   }
+
+  // Film introuvable sous son titre (titre localisé de Prime Video « … La Forteresse infinie I ») : titre raccourci d'un
+  // mot à la fois ; la première réponse non vide ne donne une fiche que si une seule concorde avec le film (filmAgrees),
+  // le titre de la plateforme ajouté à ses titres (fiche au titre de la série pour les règles : titre seul, à vérifier)
+  const { signals } = episode;
+  if (set.media.size === 0 && signals?.format === 'movie') {
+    const words = (withoutDiacritics(episode.animeTitle) ?? episode.animeTitle).trim().split(/\s+/);
+    for (let n = words.length - 1; n >= Math.max(2, words.length - MAX_SHORTENED_SEARCHES); n--) {
+      const found = (yield { kind: 'search', queries: [words.slice(0, n).join(' ')] })[0] ?? [];
+      if (found.length === 0) continue;
+      const agreeing = found.filter((m) => filmAgrees(m, signals));
+      if (agreeing.length === 1) set = classify(set, ctx, agreeing.map((m) => ({ ...m, titles: [...m.titles, episode.animeTitle] })));
+      break;
+    }
+  }
   set = settle(set, ctx);
 
   // Propagation du lien le long des relations SEQUEL/PREQUEL jusqu'à stabilisation, fiches absentes récupérées dans la
@@ -312,6 +330,13 @@ export function* candidateSteps(episode: SeriesQuery): CandidateSteps {
   }
 
   return { candidates: toCandidates(set), media: [...set.media.values()] };
+}
+
+/** Film de la plateforme et fiche AniList : MOVIE, même année (connue des deux côtés), durée à ±10 % si connue des deux côtés */
+function filmAgrees(media: AniListMedia, signals: PlatformSignals): boolean {
+  const year = signals.seasonYear ?? signals.seriesYear;
+  const minutes = signals.episodeMinutes;
+  return media.format === 'MOVIE' && year !== undefined && media.year === year && (minutes === undefined || media.duration == null || Math.abs(media.duration - minutes) <= minutes * 0.1);
 }
 
 /** Fiche AniList comparée par les règles et la concordance */
