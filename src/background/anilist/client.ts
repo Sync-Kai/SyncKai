@@ -3,7 +3,7 @@ import { isRecord } from '../../shared/guards';
 import { endSessionIfToken } from '../../browser/storage/session-end';
 import { getValidToken } from '../../browser/tokens/access';
 import { ApiError, isTimeoutError, REQUEST_TIMEOUT_MS } from '../errors';
-import { aniListBudget, MAX_RETRY_WAIT_MS, readRateLimitHeaders, retryDelayMs, sleep, type RequestLane } from '../rate-limit';
+import { aniListBudget, MAX_RETRY_WAIT_MS, penaltyMs, readRateLimitHeaders, retryDelayMs, sleep, type RequestLane } from '../rate-limit';
 import { createLogger } from '../../browser/logger';
 import { trace } from '../../browser/debug-trace-client';
 import { graphqlOperation } from '../../shared/debug-trace';
@@ -119,11 +119,13 @@ async function request<T>(
   }
 
   if (response.status === 429) {
-    // Pénalité commune (au moins 5 s : `Retry-After: 0` relancerait aussitôt), puis une seule nouvelle tentative
-    // si l'attente est courte (requête non traitée : sans risque). Les tâches de fond attendent aussi.
-    const delay = retryDelayMs(response.headers.get('Retry-After'), Date.now(), response.headers.get('X-RateLimit-Reset'));
-    aniListBudget.penalize(delay ?? 60_000);
-    if (__SYNCKAI_DEBUG__) trace('network', 'rate-limited', { service: 'anilist', op: graphqlOperation(query), lane, delayMs: delay, willRetry: delay !== null && !isRetry });
+    // Pénalité commune du délai demandé (au moins 5 s : `Retry-After: 0` relancerait aussitôt ; au plus 65 s), puis une
+    // seule nouvelle tentative si l'attente est courte (requête non traitée : sans risque). Les tâches de fond attendent aussi.
+    const [retryAfter, reset, now] = [response.headers.get('Retry-After'), response.headers.get('X-RateLimit-Reset'), Date.now()];
+    const delay = retryDelayMs(retryAfter, now, reset);
+    const penalty = penaltyMs(retryAfter, now, reset);
+    aniListBudget.penalize(penalty);
+    if (__SYNCKAI_DEBUG__) trace('network', 'rate-limited', { service: 'anilist', op: graphqlOperation(query), lane, delayMs: delay, penaltyMs: penalty, willRetry: delay !== null && !isRetry });
     if (delay !== null && !isRetry) {
       log.warn(`Limite de requêtes AniList atteinte, nouvelle tentative dans ${Math.ceil(delay / 1000)} s`);
       return request(query, isData, variables, auth, true, lane, session);

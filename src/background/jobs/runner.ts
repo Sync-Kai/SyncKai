@@ -190,6 +190,19 @@ export const RETRY_DELAYS_MS: Record<'rate-limit' | 'server' | 'network', readon
   network: [30_000, 60_000],
 };
 
+/** Plus courte première pause « limite » d'une tâche AniList : après une nouvelle tentative du client déjà refusée, pas moins */
+export const ANILIST_RATE_LIMIT_MIN_PAUSE_MS = 30_000;
+
+/**
+ * Pause avant de retenter le même élément (`attempt` : essais déjà faits pour ce type d'erreur). Premier 429 persistant d'AniList :
+ * la pénalité en cours du budget (délai demandé par AniList, voir penaltyMs), au moins 30 s ; ensuite et pour MAL, pauses fixes.
+ */
+function retryDelay(step: { reason: TransientKind; service: TrackerId | null }, attempt: number): number {
+  const delay = RETRY_DELAYS_MS[step.reason][attempt] ?? 0;
+  if (step.reason !== 'rate-limit' || step.service !== 'anilist' || attempt > 0) return delay;
+  return Math.max(aniListBudget.cooldownLeft(), ANILIST_RATE_LIMIT_MIN_PAUSE_MS);
+}
+
 export type TransientKind = 'rate-limit' | 'server' | 'network';
 
 /** Erreur passagère qui mérite une nouvelle tentative du même élément (pur, testé) */
@@ -307,7 +320,7 @@ export function createJobLoop<J extends AnyJob>(config: JobLoopConfig<J>): JobLo
       if (gen !== generation) break;
 
       if (step.kind === 'retry') {
-        const delay = RETRY_DELAYS_MS[step.reason][attempts[step.reason]] ?? 0;
+        const delay = retryDelay(step, attempts[step.reason]);
         attempts[step.reason]++;
         const until = Date.now() + delay;
         await store.update((j) => j && reduceJob(j, { type: 'pause', until, reason: step.reason, service: step.service, at: Date.now() }));

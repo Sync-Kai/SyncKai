@@ -190,3 +190,23 @@ describe('client AniList : token refusé et erreurs GraphQL (TEST-03)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('client AniList : pénalité d’un 429 au-delà de 20 s', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // Délai demandé suivi (30 s, pas les 60 s par défaut d'avant) ; pas de nouvelle tentative au-delà de 20 s
+  it.each(['interactive', 'background'] as const)('« Retry-After: 30 » (%s) : pénalité de 30 s, RATE_LIMITED sans nouvelle tentative', async (lane) => {
+    vi.useFakeTimers();
+    // Bien après les pénalités des tests précédents (budget partagé par le module)
+    vi.setSystemTime(Date.parse(lane === 'interactive' ? '2026-10-12T12:00:00Z' : '2026-10-13T12:00:00Z'));
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(json(429, { errors: [{ message: 'Too Many Requests.' }] }, { 'Retry-After': '30' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(anilistPublicQuery('query { ok }', isAny, {}, lane)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(aniListBudget.cooldownLeft()).toBe(30_000);
+  });
+});

@@ -3,6 +3,7 @@ import { fromLegacyJob, isJobOf, JOB_STALE_MS, reduceJob, startJob, type Job, ty
 import { createLoggerFor } from '../../browser/logger';
 import { installFakeChrome } from '../../test/fake-chrome';
 import { ApiError, isRetryableStatus, JOB_RETRY_STATUSES } from '../errors';
+import { aniListBudget } from '../rate-limit';
 import { budgetWaitEvent, createJobLoop, createJobStore, isFatalError, reserveJob, RETRY_DELAYS_MS, startHeartbeat, transientKind, withHeartbeat, type StepResult, type TransientKind } from './runner';
 
 describe('erreur définitive d’une tâche', () => {
@@ -60,7 +61,7 @@ const done = (outcome: 'updated' | 'failed' = 'updated', stop: string | null = n
   event: { type: 'item', outcome, at: Date.now() } satisfies JobEvent,
   stop,
 });
-const retry = (reason: TransientKind): StepResult => ({ kind: 'retry', reason, service: 'mal', error: 'MyAnimeList : erreur 503' });
+const retry = (reason: TransientKind, service: 'anilist' | 'mal' = 'mal'): StepResult => ({ kind: 'retry', reason, service, error: 'MyAnimeList : erreur 503' });
 
 function harness(script: Script): Harness {
   const calls: Harness['calls'] = [];
@@ -111,6 +112,36 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('pause « limite » d’une tâche AniList : suit la pénalité du budget', () => {
+  // 429 au-delà de 20 s : le client a pénalisé le budget du délai demandé ; la première pause le suit (au moins 30 s : après
+  // une nouvelle tentative du client déjà refusée, pas moins), les suivantes restent 120 s puis 240 s. MAL : pauses fixes.
+  it.each([
+    { penalty: 30_000, service: 'anilist' as const, first: 30_000 },
+    { penalty: 45_000, service: 'anilist' as const, first: 45_000 },
+    { penalty: 5_000, service: 'anilist' as const, first: 30_000 },
+    { penalty: 45_000, service: 'mal' as const, first: RETRY_DELAYS_MS['rate-limit'][0] },
+  ])('pénalité $penalty ms, $service : première pause de $first ms', async ({ penalty, service, first }) => {
+    vi.spyOn(aniListBudget, 'cooldownLeft').mockReturnValue(penalty);
+    const h = harness({ a: [retry('rate-limit', service), done()] });
+    h.ensure();
+    await flush();
+    expect(job()).toMatchObject({ pauseReason: 'rate-limit', pauseService: service, pausedUntil: T0 + first });
+  });
+
+  it('deuxième et troisième pauses : 120 s puis 240 s', async () => {
+    vi.spyOn(aniListBudget, 'cooldownLeft').mockReturnValue(30_000);
+    const h = harness({ a: [retry('rate-limit', 'anilist'), retry('rate-limit', 'anilist'), retry('rate-limit', 'anilist'), done()] });
+    h.ensure();
+    await flush();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await flush();
+    expect(job()).toMatchObject({ pauseReason: 'rate-limit', pausedUntil: T0 + 30_000 + 120_000 });
+    await vi.advanceTimersByTimeAsync(120_000);
+    await flush();
+    expect(job()).toMatchObject({ pauseReason: 'rate-limit', pausedUntil: T0 + 30_000 + 120_000 + 240_000 });
+  });
 });
 
 describe('createJobLoop (TEST-06)', () => {

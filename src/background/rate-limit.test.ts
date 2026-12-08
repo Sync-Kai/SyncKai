@@ -5,6 +5,8 @@ import {
   INTERACTIVE_GRACE_MS,
   INTERACTIVE_RESERVE,
   MAX_BACKGROUND_PER_MINUTE,
+  MIN_RETRY_WAIT_MS,
+  penaltyMs,
   PREPAID_SLOT_TTL_MS,
   readRateLimitHeaders,
   RequestBudget,
@@ -39,6 +41,38 @@ describe('retryDelayMs', () => {
 
   it('abandonne si l’attente demandée est trop longue', () => {
     expect(retryDelayMs('60')).toBeNull();
+  });
+});
+
+describe('penaltyMs : durée de la pénalité commune après un 429', () => {
+  const now = Date.parse('2026-10-08T16:32:00Z');
+
+  it('suit Retry-After au-delà de l’attente d’une nouvelle tentative (30 s : 30 s, pas 60 s)', () => {
+    expect(penaltyMs('30', now)).toBe(30_000);
+    expect(penaltyMs('8', now)).toBe(8_000);
+  });
+
+  it('jamais moins de 5 s, jamais plus d’une fenêtre AniList (horloge décalée : popup et synchro pas bloqués des minutes)', () => {
+    expect(penaltyMs('0', now)).toBe(MIN_RETRY_WAIT_MS);
+    expect(penaltyMs('90', now)).toBeLessThanOrEqual(65_000);
+    expect(penaltyMs('90', now)).toBeGreaterThanOrEqual(60_000);
+    expect(penaltyMs(null, now, String(now / 1000 + 600))).toBeLessThanOrEqual(65_000);
+  });
+
+  it('le plus long de Retry-After et X-RateLimit-Reset, comme retryDelayMs (« Retry-After: 0 » d’AniList), plafonné', () => {
+    expect(penaltyMs('0', now, String(now / 1000 + 12))).toBe(12_000);
+    expect(penaltyMs(null, now, String(now / 1000 + 40))).toBe(40_000);
+    expect(penaltyMs('30', now, String(now / 1000 + 600))).toBe(65_000);
+  });
+
+  it('sans en-tête exploitable : 5 s, comme la nouvelle tentative de retryDelayMs', () => {
+    expect(penaltyMs(null, now)).toBe(MIN_RETRY_WAIT_MS);
+    expect(penaltyMs('n’importe quoi', now)).toBe(MIN_RETRY_WAIT_MS);
+    expect(penaltyMs(null, now, String(now / 1000 - 30))).toBe(MIN_RETRY_WAIT_MS);
+  });
+
+  it('égale retryDelayMs quand celui-ci autorise une nouvelle tentative (attente du client inchangée)', () => {
+    for (const [retryAfter, reset] of [['8', null], ['0', String(now / 1000 + 12)], [null, null], ['20', null]] as const) expect(penaltyMs(retryAfter, now, reset)).toBe(retryDelayMs(retryAfter, now, reset));
   });
 });
 

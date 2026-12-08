@@ -3,12 +3,12 @@ export const MAX_RETRY_WAIT_MS = 20_000;
 /** Attente minimale après un 429 (AniList répond parfois `Retry-After: 0`, ce qui relancerait aussitôt la requête) */
 export const MIN_RETRY_WAIT_MS = 5_000;
 
-/**
- * Délai à respecter après une réponse 429, d'après l'en-tête `Retry-After` (secondes ou date HTTP) et
- * `X-RateLimit-Reset` (horodatage Unix en secondes) s'ils sont présents ; jamais moins de MIN_RETRY_WAIT_MS.
- * Retourne null si l'attente dépasse `MAX_RETRY_WAIT_MS`.
- */
-export function retryDelayMs(retryAfter: string | null, now: number = Date.now(), rateLimitReset: string | null = null): number | null {
+/** Plus longue pénalité après un 429 : une fenêtre AniList (1 min) et une marge ; une horloge locale décalée (date HTTP,
+ * X-RateLimit-Reset) ne bloque jamais le popup, le panneau et la synchro en direct plusieurs minutes */
+export const MAX_PENALTY_MS = 65_000;
+
+/** Délai demandé par une réponse 429 (`Retry-After` en secondes ou date HTTP, `X-RateLimit-Reset` horodatage Unix en secondes : le plus long), au moins MIN_RETRY_WAIT_MS */
+function requestedDelayMs(retryAfter: string | null, now: number, rateLimitReset: string | null): number {
   let delay = MIN_RETRY_WAIT_MS;
   if (retryAfter !== null && retryAfter.trim() !== '') {
     const seconds = Number(retryAfter);
@@ -18,8 +18,22 @@ export function retryDelayMs(retryAfter: string | null, now: number = Date.now()
   }
   const reset = rateLimitReset !== null && rateLimitReset.trim() !== '' ? Number(rateLimitReset) : Number.NaN;
   if (Number.isFinite(reset) && reset > 0) delay = Math.max(delay, reset * 1000 - now);
-  delay = Math.max(MIN_RETRY_WAIT_MS, delay);
+  return Math.max(MIN_RETRY_WAIT_MS, delay);
+}
+
+/**
+ * Délai à respecter avant une nouvelle tentative après une réponse 429, d'après l'en-tête `Retry-After` (secondes ou date HTTP) et
+ * `X-RateLimit-Reset` (horodatage Unix en secondes) s'ils sont présents ; jamais moins de MIN_RETRY_WAIT_MS.
+ * Retourne null si l'attente dépasse `MAX_RETRY_WAIT_MS` (pas de nouvelle tentative).
+ */
+export function retryDelayMs(retryAfter: string | null, now: number = Date.now(), rateLimitReset: string | null = null): number | null {
+  const delay = requestedDelayMs(retryAfter, now, rateLimitReset);
   return delay <= MAX_RETRY_WAIT_MS ? delay : null;
+}
+
+/** Pénalité commune après une réponse 429 : le délai demandé (égal à retryDelayMs quand il permet une nouvelle tentative), plafonné à MAX_PENALTY_MS */
+export function penaltyMs(retryAfter: string | null, now: number = Date.now(), rateLimitReset: string | null = null): number {
+  return Math.min(MAX_PENALTY_MS, requestedDelayMs(retryAfter, now, rateLimitReset));
 }
 
 export function sleep(ms: number): Promise<void> {

@@ -31,6 +31,7 @@ import type { TrackerId } from '../../shared/tracker.types';
 import { ApiError } from '../errors';
 import { getAnimeByIds } from '../anilist/media';
 import { createJobLoop, isFatalError, transientKind, type StepResult, type TransientKind } from '../jobs/runner';
+import { sleep } from '../rate-limit';
 import { seasonLabel } from '../sync/matching/matching';
 import { IMPORT_RESOLVE_OPTIONS, prefetchCandidates, resolveEpisode } from '../sync/resolver';
 import { getConnectedTrackers } from '../trackers';
@@ -126,7 +127,7 @@ async function resolveSeason(season: HistorySeason, platform: ImportPlatform): P
 /** Saisons pré-chargées ensemble : assez pour bien remplir les lots, assez peu pour être résolues bien avant 10 min */
 export const PREFETCH_SEASONS = 30;
 
-/** Pré-charge les recherches de ces saisons (exclusions écartées) ; un échec est sans conséquence : chaque saison refait les siennes */
+/** Pré-charge les recherches de ces saisons (exclusions écartées) ; un échec (après une nouvelle tentative si passager) est sans conséquence : chaque saison refait les siennes */
 async function prefetchSeasons(input: CrImportInput, indexes: readonly number[]): Promise<void> {
   const platform = importPlatformOf(input);
   const episodes: EpisodeInfo[] = [];
@@ -139,8 +140,24 @@ async function prefetchSeasons(input: CrImportInput, indexes: readonly number[])
   try {
     await prefetchCandidates(episodes, 'background');
   } catch (error: unknown) {
-    log.info('Pré-chargement des recherches interrompu (chaque saison cherchera seule) :', error instanceof ApiError ? error.message : error);
+    // 429 ou serveur surchargé : une nouvelle tentative (étapes réussies servies par le cache, seul l'échec repart) ; 429 :
+    // l'attente est celle de la pénalité du budget, 5xx ou délai dépassé : 5 s. Hors ligne : les recherches seules échoueront aussi
+    const kind = transientKind(error);
+    if (kind !== 'rate-limit' && kind !== 'server') return logPrefetchFailure(error);
+    if (kind === 'server') await sleep(PREFETCH_RETRY_SERVER_MS);
+    try {
+      await prefetchCandidates(episodes, 'background');
+    } catch (retryError: unknown) {
+      logPrefetchFailure(retryError);
+    }
   }
+}
+
+/** Attente avant de retenter un pré-chargement refusé par un serveur surchargé (5xx, délai dépassé) */
+const PREFETCH_RETRY_SERVER_MS = 5_000;
+
+function logPrefetchFailure(error: unknown): void {
+  log.info('Pré-chargement des recherches interrompu (chaque saison cherchera seule) :', error instanceof ApiError ? error.message : error);
 }
 
 /** Avant la saison `index` : pré-charge la tranche des saisons restantes de la tâche qui commence par elle (sauf déjà fait) */
