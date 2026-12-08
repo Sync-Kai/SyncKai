@@ -119,6 +119,7 @@ Verified 2026-10-14 in Netflix's Ukrainian help (help.netflix.com/uk/node/101917
 - "Viewing activity" (profile section, netflix.com/viewingactivity) = «Переглянуте». Quoted as «сторінка «Переглянуте»» / «на сторінці «Переглянуте»».
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « сторінка історії переглядів ».
 - Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **поруч** (button « Показати поруч »); a hidden tab is in the background **у фоні**.
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **Завантажити все** (Netflix Help Center, help.netflix.com/uk/node/101917, checked 2026-12-08); options « З файлу » / « Прочитати сторінку », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated. The unlinked titles may not be anime: « назва », like `crImport.netflix.noAnime_*`.
 - "Show more" button = «Показати більше»; "Download all" = «Завантажити все».
 
 ## Development builds only

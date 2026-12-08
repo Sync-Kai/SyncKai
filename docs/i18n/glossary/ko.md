@@ -114,6 +114,7 @@ Binding for every change to `src/i18n/locales/ko.json` and `public/_locales/ko/m
 - Viewing activity page (netflix.com/viewingactivity): ‘시청 기록’.
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « 시청 기록 페이지 (unquoted) ».
 - Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **나란히** (button « 나란히 보기 »); a hidden tab is in the background **백그라운드**.
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **전체 다운로드** (Netflix Help Center, help.netflix.com/ko/node/101917, checked 2026-12-08); options « 파일에서 » / « 페이지 읽기 », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated.
 - "Show more" button at the bottom of that page: unknown
 
   Probable candidate, not verified on a Korean profile: “더 보기” (spacing not confirmed: “더보기” is also possible). The UI text `crImport.netflix.rule` uses ‘더 보기’.

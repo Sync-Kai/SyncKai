@@ -87,6 +87,7 @@ Binding for every change to `src/i18n/locales/tr.json` and `public/_locales/tr/m
 | To check | Doğrulanacak |
 | Netflix "Viewing activity" page | İzleme etkinliği; former page name, no longer quoted since 2026-11-13: generic « izleme geçmişi sayfası » |
 | Netflix import windows: side by side / in the background (hidden tab) | yan yana / arka planda (button « Yan yana göster »; `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`, 2026-12-08) |
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **Tümünü indir** (Netflix Help Center, help.netflix.com/tr/node/101917, checked 2026-12-08); options « Dosyadan » / « Sayfayı oku », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated.
 | Firefox "Manage Extension Shortcuts" | Uzantı kısayollarını yönet |
 
 ## 3. Conventions

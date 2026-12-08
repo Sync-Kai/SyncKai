@@ -97,6 +97,7 @@ Binding for every change to `src/i18n/locales/es.json` and `public/_locales/es/m
 - "Viewing activity" page: **Actividad de visionado** (same article: « Abre Actividad de visionado »).
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « la página del historial de visionado ».
 - Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **lado a lado** (button « Mostrar lado a lado »); a hidden tab is in the background **en segundo plano**.
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **Descargar todo** (Netflix Help Center, help.netflix.com/es-es/node/101917, checked 2026-12-08); options « Desde el archivo » / « Leer la página », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated.
 
 ## Development builds only
 

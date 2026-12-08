@@ -96,10 +96,11 @@ Target: natural Brazilian Portuguese as used by Crunchyroll Brasil, Netflix Bras
 
 ## 4. Netflix
 
-- *Show more* button at the bottom of netflix.com/viewingactivity in pt-BR: **“Mostrar mais”**. Source: the official Netflix help article in Brazilian Portuguese (help.netflix.com/pt-br/node/101917), consistent with Brazilian press articles describing the page; the French and German versions of the same article give « Voir plus » and « Mehr anzeigen », the labels already handled by the import.
+- *Show more* button at the bottom of netflix.com/viewingactivity in pt-BR: **“Mostrar mais”**. Source: the official Netflix help article in Brazilian Portuguese (help.netflix.com/pt/node/101917), consistent with Brazilian press articles describing the page; the French and German versions of the same article give « Voir plus » and « Mehr anzeigen », the labels already handled by the import.
 - The *Viewing activity* page is named **“O que foi assistido”** in Brazilian Portuguese (same sources).
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « a página de histórico ».
 - Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **lado a lado** (button « Mostrar lado a lado »); a hidden tab is in the background **em segundo plano**.
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **Baixar todos** (Netflix Help Center, help.netflix.com/pt/node/101917, checked 2026-12-08); options « Pelo arquivo » / « Ler a página », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated. The unlinked titles may not be anime: « título », not « anime ».
 - Firefox pt-BR gear-menu item *Manage Extension Shortcuts*: **Gerenciar atalhos de extensões** (mozilla-l10n `aboutAddons.ftl`, `addon-manage-extensions-shortcuts`).
 
 ## Development builds only

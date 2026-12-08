@@ -704,6 +704,11 @@ async function importScreens(ctx: LocaleContext): Promise<void> {
   // Étape 2 : lecture Netflix en trois temps, figée sur le filtre AniList
   const reading = await openPage(ctx, 'import-cr.html', { platform: 'netflix', history: 'hold' }, IMPORT_VIEWPORT);
   try {
+    // Choix « Depuis le fichier » / « Lire la page » (libellés de chaque langue), puis lecture de la page
+    await reading.waitForSelector(sel('cr-file'));
+    await attach(ctx, reading);
+    await shot(ctx, reading, 'import/netflix-choice');
+    await reading.locator('[data-choice="page"]').click();
     await click(reading, 'cr-read');
     await reading.waitForSelector('[data-phase="titles"] [role="progressbar"][aria-valuenow="40"]', { timeout: 20_000 });
     await attach(ctx, reading);

@@ -1,7 +1,8 @@
 // Étape 1 de l'import (maquettes ImportChoix, ImportChoixEtats, ImportErreurs) : une tuile par plateforme avec son état
 // (onglet prêt, aucun onglet, en attente de l'onglet, accès à autoriser), le message de la lecture précédente (erreur
 // avec « Afficher / Recharger l'onglet », ou historique vide en information), « Comment ça marche », puis la barre
-// d'action de la plateforme choisie (« Lire mon historique », « Ouvrir … », « Autoriser l'accès »). Sans compte connecté :
+// d'action de la plateforme choisie (« Lire mon historique », « Ouvrir … », « Autoriser l'accès »). Netflix : « Depuis le
+// fichier » (recommandé : fichier « Tout télécharger » choisi) ou « Lire la page » (« Voir plus »). Sans compte connecté :
 // les tuiles et l'alerte seulement.
 import { t, type MessageKey } from '../../i18n';
 import { PLATFORMS } from '../../platforms/registry';
@@ -9,12 +10,14 @@ import { IMPORT_PLATFORMS, type ImportPlatform } from '../../shared/cr-import';
 import type { IconName } from '../../ui/icons';
 import { Alert } from '../../ui/components/alert';
 import { Button } from '../../ui/components/button';
+import { ChoiceCards } from '../../ui/components/choice-cards';
 import { FeedbackBanner } from '../../ui/components/feedback-banner';
+import { FilePicker } from '../../ui/components/file-picker';
 import { Icon } from '../../ui/components/icon';
 import { ServiceLogo } from '../../ui/components/service-logo';
 import type { ImportActions } from '../actions';
 import { platformParams } from '../sources/sites';
-import type { PageState, Step } from '../state';
+import type { NetflixMode, PageState, Step } from '../state';
 import { platformStatus, type PlatformStatus } from '../view';
 
 const CARD = 'rounded-card border border-line bg-surface';
@@ -69,13 +72,13 @@ function Tile({ platform, status, checked, onPick }: { platform: ImportPlatform;
   );
 }
 
-/** Règles de l'import, et celle de Netflix (« Voir plus » seulement) */
-function HowItWorks({ platform }: { platform: ImportPlatform }) {
+/** Règles de l'import, et celle de la lecture de la page Netflix (« Voir plus » seulement) */
+function HowItWorks({ platform, mode }: { platform: ImportPlatform; mode: NetflixMode }) {
   const rules: { key: MessageKey; icon: IconName }[] = [
     { key: 'crImport.rule.never', icon: 'arrowRight' },
     { key: 'crImport.rule.preview', icon: 'eye' },
     { key: 'crImport.rule.privacy', icon: 'shield' },
-    ...(platform === 'netflix' ? [{ key: 'crImport.netflix.rule' as const, icon: 'pointer' as const }] : []),
+    ...(platform === 'netflix' && mode === 'page' ? [{ key: 'crImport.netflix.rule' as const, icon: 'pointer' as const }] : []),
   ];
   return (
     <section class="flex flex-col gap-2" aria-labelledby="sk-import-how">
@@ -100,7 +103,7 @@ function HowItWorks({ platform }: { platform: ImportPlatform }) {
 }
 
 /** Barre d'action de la plateforme choisie : état de son onglet (ou de son accès) et l'action principale */
-function ActionBar({ platform, status, actions }: { platform: ImportPlatform; status: PlatformStatus; actions: ImportActions }) {
+function ActionBar({ platform, status, mode, actions }: { platform: ImportPlatform; status: PlatformStatus; mode: NetflixMode; actions: ImportActions }) {
   const params = platformParams(platform);
   let line: { text: string; icon: IconName; class: string };
   let button;
@@ -117,11 +120,14 @@ function ActionBar({ platform, status, actions }: { platform: ImportPlatform; st
     case 'ready': {
       const tabId = status.tabId;
       line = { text: status.title ? t('crImport.connect.foundTitled', { ...params, title: status.title }) : t('crImport.connect.found', params), icon: 'check', class: 'font-bold text-mint' };
-      button = (
-        <Button variant="primary" focusKey="cr-read" onClick={() => actions.read(tabId)}>
-          {t('crImport.connect.read')}
-        </Button>
-      );
+      button =
+        platform === 'netflix' && mode === 'file' ? (
+          <FilePicker label={t('crImport.netflix.chooseFile')} accept=".csv,text/csv" variant="primary" focusKey="cr-file" onFile={(file) => file && actions.readFile(tabId, file)} />
+        ) : (
+          <Button variant="primary" focusKey="cr-read" onClick={() => actions.read(tabId)}>
+            {t('crImport.connect.read')}
+          </Button>
+        );
       break;
     }
     case 'waiting':
@@ -163,6 +169,7 @@ export function PlatformChoice({ page, step, actions }: PlatformChoiceProps) {
   const alert = step.alert;
   const tabId = page.platforms[platform].tabId;
   const reloadTabId = alert?.reloadTabId ?? null;
+  const mode = page.netflixMode;
   return (
     <>
       <section class="@container flex flex-col gap-2" aria-labelledby="sk-import-platform">
@@ -196,8 +203,21 @@ export function PlatformChoice({ page, step, actions }: PlatformChoiceProps) {
           />
         ))}
 
-      {page.connected && current.kind !== 'access' && <HowItWorks platform={platform} />}
-      {page.connected && <ActionBar platform={platform} status={current} actions={actions} />}
+      {page.connected && current.kind !== 'access' && <HowItWorks platform={platform} mode={mode} />}
+      {page.connected && current.kind !== 'access' && platform === 'netflix' && (
+        <ChoiceCards
+          legend={t('crImport.netflix.heading')}
+          legendHidden
+          focusKey="cr-netflix-mode"
+          value={mode}
+          onChange={actions.chooseNetflixMode}
+          options={[
+            { value: 'file', label: t('crImport.netflix.fromFile'), badge: t('settings.recommended'), description: t('crImport.netflix.fileHelp') },
+            { value: 'page', label: t('crImport.netflix.fromPage') },
+          ]}
+        />
+      )}
+      {page.connected && <ActionBar platform={platform} status={current} mode={mode} actions={actions} />}
     </>
   );
 }

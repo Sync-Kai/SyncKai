@@ -10,9 +10,10 @@ import type { IconName } from '../../ui/icons';
 import { alertAttrs } from '../../ui/live-region';
 import type { ReadonlyStore } from '../../ui/state';
 import { Alert } from '../../ui/components/alert';
-import { Button, buttonClass, type ButtonSize } from '../../ui/components/button';
+import { Button } from '../../ui/components/button';
 import { Checkbox } from '../../ui/components/checkbox';
 import { ChoiceCards } from '../../ui/components/choice-cards';
+import { FilePicker } from '../../ui/components/file-picker';
 import { Icon } from '../../ui/components/icon';
 import { PageHeader } from '../../ui/components/page-header';
 import { useFocusFallback, useLocale, useStore } from '../../ui/preact/hooks';
@@ -38,6 +39,8 @@ const CARD = 'rounded-card border border-line bg-surface';
 const SECTION_TITLE = 'm-0 mx-1 mt-2 text-section uppercase text-muted';
 const SUB_TITLE = 'm-0 text-section uppercase';
 const SPIN = 'animate-spin motion-reduce:animate-none';
+/** Fichier de sauvegarde SyncKai */
+const BACKUP_ACCEPT = '.json,application/json';
 
 function TileIcon({ name }: { name: IconName }) {
   return (
@@ -110,32 +113,6 @@ function ExportSection({ state, onExport }: { state: ExportState; onExport: () =
   );
 }
 
-/** Sélecteur de fichier : le libellé porte le style du bouton, l'input masqué garde le focus clavier (anneau du libellé) */
-function FilePicker({ label, disabled = false, size = 'md', onFile }: { label: string; disabled?: boolean; size?: ButtonSize; onFile: (file: File | undefined) => void }) {
-  return (
-    <label
-      class={`${buttonClass('secondary', size)} has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-lavender ${disabled ? 'pointer-events-none opacity-50' : ''}`}
-      data-file-picker=""
-    >
-      <input
-        class="sr-only"
-        id="sk-file"
-        type="file"
-        accept=".json,application/json"
-        disabled={disabled}
-        data-focus="file"
-        onChange={(event) => {
-          const input = event.currentTarget;
-          const file = input.files?.[0];
-          input.value = '';
-          onFile(file);
-        }}
-      />
-      {label}
-    </label>
-  );
-}
-
 const formatDate = (iso: string): string => new Date(iso).toLocaleString(getLocale(), { dateStyle: 'long', timeStyle: 'short' });
 
 const VALUE_TONES = { ok: 'text-mint', warn: 'text-butter' } as const;
@@ -163,7 +140,7 @@ function Ready({ state, actions }: { state: ReadyState; actions: BackupActions }
           </span>
         </span>
         {/* Pas d'autre fichier pendant l'import : l'état de l'import en cours serait écrasé (UI-07) */}
-        <FilePicker label={t('import.chooseOther')} size="sm" disabled={applying} onFile={actions.chooseFile} />
+        <FilePicker label={t('import.chooseOther')} accept={BACKUP_ACCEPT} id="sk-file" focusKey="file" size="sm" disabled={applying} onFile={actions.chooseFile} />
       </div>
 
       {!applying && (
@@ -287,7 +264,7 @@ function ImportBody({ state, actions }: { state: ImportState; actions: BackupAct
           <p class="m-0 text-secondary">{t('import.intro')}</p>
           {state.error && <Alert message={state.error} />}
           <div class="flex">
-            <FilePicker label={t('import.choose')} onFile={actions.chooseFile} />
+            <FilePicker label={t('import.choose')} accept={BACKUP_ACCEPT} id="sk-file" focusKey="file" onFile={actions.chooseFile} />
           </div>
         </>
       );

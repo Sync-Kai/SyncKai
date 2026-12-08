@@ -14,12 +14,15 @@ const log = createLogger('import-cr');
 export type ReadProgress =
   /** Crunchyroll / ADN : pages lues, puis saisons dont la numérotation est vérifiée */
   | { kind: 'reading'; pages: number; items: number; lookups: number; lookupsTotal: number }
-  /** Netflix : lignes chargées (« Voir plus »), puis titres filtrés sur AniList, puis séries lues sur Netflix ; `hidden` : onglet Netflix en arrière-plan pendant les lignes */
-  | { kind: 'netflix'; phase: 'rows' | 'titles' | 'shows'; done: number; total: number; hidden?: boolean };
+  /**
+   * Netflix : lignes chargées (« Voir plus », ou lues dans le fichier : `file`), puis titres filtrés sur AniList, puis séries
+   * lues sur Netflix ; `hidden` : onglet Netflix en arrière-plan pendant les lignes
+   */
+  | { kind: 'netflix'; phase: 'rows' | 'titles' | 'shows'; done: number; total: number; hidden?: boolean; file?: boolean };
 
-/** Fin de la lecture : historique réduit par saison, retour à l'écran de connexion (message, onglet à recharger), ou arrêt */
+/** Fin de la lecture : historique réduit par saison (avec une information à afficher), retour à l'écran de connexion (message, onglet à recharger), ou arrêt */
 export type ReadOutcome =
-  | { kind: 'done'; history: CrHistoryResult }
+  | { kind: 'done'; history: CrHistoryResult; notice?: string }
   | { kind: 'failed'; error: string | null; reloadTabId: number | null; notice?: string }
   | { kind: 'stopped' };
 

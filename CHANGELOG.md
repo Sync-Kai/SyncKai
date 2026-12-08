@@ -5,6 +5,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ## [Unreleased]
 
+### Added
+
+- **Netflix history import from the file**: on your Netflix viewing history page, click « Download all », then choose that file on the import page (*From the file*, now the recommended way). A long history no longer takes minutes of « Show more »: SyncKai reads the titles of the file in the import page (the file is never sent or stored), keeps the anime found on AniList and reads their progress in your Netflix tab, as before. Series that AniList doesn't link to Netflix can't be found from the file alone: they are counted, and *Read the page* (the former way, still there) finds them.
+
 ### Changed
 
 - The extension package now includes `THIRD_PARTY_NOTICES.txt`, the licence notice of Preact, the interface library it bundles.

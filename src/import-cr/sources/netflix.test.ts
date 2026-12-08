@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { t } from '../../i18n';
-import { netflixSource, sideBySideBounds } from './netflix';
+import { t, tp } from '../../i18n';
+import { MAX_NETFLIX_CSV_BYTES } from '../../platforms/netflix/history-csv';
+import type { NetflixTitleVerdict } from '../../platforms/netflix/history';
+import { onePieceShow, ranmaShow } from '../../shared/__fixtures__/netflix-history';
+import { netflixSource, readNetflixFile, sideBySideBounds } from './netflix';
 import { sourceParams } from './source';
 import { isTargetPage } from '../../platforms/target-pages';
 
@@ -87,5 +90,91 @@ describe('lecture Netflix : onglet mis côte à côte avant les clics', () => {
     const { executeScript } = browser(3, true);
     expect(await read()).toMatchObject({ kind: 'failed', error: t('crImport.read.error.wrong-page', sourceParams(netflixSource)) });
     expect(executeScript).toHaveBeenCalled();
+  });
+});
+
+// ─── Fichier « Tout télécharger » (NetflixViewingHistory.csv, format relevé le 2026-12-08 ; lignes inventées) ───
+
+vi.mock('../../browser/storage/settings-access', () => ({ getSettings: () => Promise.resolve({ completionPercentage: 90, completionTrigger: 'credits' }) }));
+
+describe('lecture Netflix depuis le fichier', () => {
+  const NETFLIX_TAB = 9;
+  const CSV = [
+    'Title,Date',
+    '"Ranma ½: Saison 1: Épisode 5","12/3/26"',
+    '"Ranma ½: Saison 1: Épisode 4","12/2/26"',
+    '"One Piece: Elbaph Arc: Épisode 1170","12/1/26"',
+    '"Alice in Borderland: Saison 1: Épisode 1","11/30/26"',
+    '"Mercredi: Saison 1: Épisode 1","11/29/26"',
+    '"Demon Slayer: Infinity Castle","11/28/26"',
+    '',
+  ].join('\n');
+
+  /** Filtre AniList simulé (verdict par titre) et onglet Netflix simulé (métadonnées par identifiant de série) */
+  function browser(verdicts: Record<string, Partial<NetflixTitleVerdict>>) {
+    const searched: string[][] = [];
+    const sendMessage = vi.fn((message: { type: string; payload: { titles: string[] } }) => {
+      searched.push(message.payload.titles);
+      return Promise.resolve({ ok: true, data: message.payload.titles.map((title) => ({ title, showIds: [], titleMatch: false, titleEntries: [], ...verdicts[title] })) });
+    });
+    const shows: unknown[] = [];
+    const executeScript = vi.fn((injection: { target: { tabId: number }; args: unknown[] }) => {
+      const [op, , movieId] = injection.args;
+      shows.push(`${injection.target.tabId}:${String(op)}:${String(movieId)}`);
+      return Promise.resolve([{ result: [ranmaShow(), onePieceShow(true)].find((show) => show.showId === movieId) ?? null }]);
+    });
+    const windows = { getCurrent: vi.fn(), create: vi.fn(), update: vi.fn() };
+    vi.stubGlobal('chrome', { runtime: { sendMessage }, scripting: { executeScript }, windows, tabs: { get: vi.fn(), query: vi.fn() } });
+    return { searched, shows, sendMessage, executeScript, windows };
+  }
+
+  const read = (file: Blob) => readNetflixFile(NETFLIX_TAB, file, { signal: new AbortController().signal, progress: () => undefined });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('filtre AniList, puis métadonnées par identifiant lié sur AniList seulement, puis analyse ; titre seul compté, jamais demandé', async () => {
+    const { searched, shows, windows } = browser({
+      'Ranma ½': { showIds: ['81301833'] },
+      'One Piece': { showIds: ['80107103'] },
+      'Alice in Borderland': { titleMatch: true },
+      // Film au titre avec « : » vu une fois : la série ET le titre entier cherchés
+      'Demon Slayer: Infinity Castle': { showIds: ['81000000'] },
+    });
+    const outcome = await read(new Blob([CSV], { type: 'text/csv' }));
+    expect(searched).toEqual([['Ranma ½', 'One Piece', 'Alice in Borderland', 'Mercredi', 'Demon Slayer', 'Demon Slayer: Infinity Castle']]);
+    expect(shows).toEqual(['9:show:81301833', '9:show:80107103', '9:show:81000000']);
+    // Aucune fenêtre déplacée : pas de clics à faire sur la page
+    expect(windows.getCurrent).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({
+      kind: 'done',
+      history: {
+        seasons: [
+          { seriesId: '81301833', seasonNumber: 1, episodeNumber: 5 },
+          { seriesId: '80107103', seasonNumber: 40, episodeNumber: 1170 },
+        ],
+        // Mercredi : pas un anime ; Alice in Borderland : comptée à part (sans lien Netflix sur AniList)
+        stats: { items: 6, pages: 1, partial: false, ignored: 1 },
+      },
+      notice: tp('crImport.netflix.unlinked', 1),
+    });
+  });
+
+  it('autre fichier, ou fichier trop gros : erreur, rien n’est demandé', async () => {
+    const { sendMessage, executeScript } = browser({});
+    expect(await read(new Blob(['Name,Date\n"A","1/1/26"\n']))).toEqual({ kind: 'failed', error: t('crImport.netflix.wrongFile'), reloadTabId: null });
+    expect(await read(new Blob([new Uint8Array(MAX_NETFLIX_CSV_BYTES + 1)]))).toEqual({ kind: 'failed', error: t('crImport.netflix.wrongFile'), reloadTabId: null });
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(executeScript).not.toHaveBeenCalled();
+  });
+
+  it('fichier sans ligne : historique vide', async () => {
+    browser({});
+    expect(await read(new Blob(['Title,Date\n']))).toEqual({ kind: 'failed', error: null, reloadTabId: null, notice: t('crImport.netflix.empty') });
+  });
+
+  it('seulement des titres sans lien Netflix : aucun anime lu, le compte des séries sans lien ajouté', async () => {
+    browser({ 'Alice in Borderland': { titleMatch: true } });
+    const outcome = await read(new Blob(['Title,Date\n"Alice in Borderland: Saison 1: Épisode 1","11/30/26"\n']));
+    expect(outcome).toMatchObject({ kind: 'failed', error: null, notice: expect.stringContaining(tp('crImport.netflix.unlinked', 1)) });
   });
 });

@@ -1,4 +1,4 @@
-import { getLocale, initI18n, onLocaleChange, t, tp } from '../i18n';
+import { getLocale, initI18n, joinSentences, onLocaleChange, t, tp } from '../i18n';
 import type { CrHistoryResult } from '../platforms/crunchyroll/history';
 import { CR_IMPORT_KEYS, IMPORT_PLATFORMS, isCrImportJob, isCrImportPlan, isImportPlatform, type ImportPlatform } from '../shared/cr-import';
 import { dismissCrImportJob, resetCrImport } from '../browser/storage/cr-import-store';
@@ -10,8 +10,8 @@ import { STORAGE_KEYS } from '../protocol/storage-keys';
 import type { ImportActions } from './actions';
 import { mountImportApp } from './components/import-app';
 import { isSelectable, partialNotice, reviewsPayload } from './preview';
-import { arrangeSideBySide } from './sources/netflix';
-import { findSourceTab } from './sources/source';
+import { arrangeSideBySide, readNetflixFile } from './sources/netflix';
+import { findSourceTab, type HistorySource } from './sources/source';
 import { SOURCES } from './sources/registry';
 import { platformParams } from './sources/sites';
 import { connectStep, isRunning, publish, setPlan, state, type StepAlert } from './state';
@@ -157,7 +157,8 @@ function backToConnect(alert: StepAlert | null): void {
   void refreshTabs();
 }
 
-function startReading(tabId: number): void {
+/** Lecture de l'historique par la source de la plateforme, ou par `reader` (Netflix : fichier choisi) */
+function startReading(tabId: number, reader?: Pick<HistorySource, 'read'>): void {
   // « Arrêter » puis « Lire » pendant l'attente d'une nouvelle tentative : une seule lecture de l'historique à la fois
   reading?.abort();
   const controller = new AbortController();
@@ -168,7 +169,7 @@ function startReading(tabId: number): void {
   state.step = readStep(state.step, source.initialProgress, tabId);
   draw();
   const current = (): boolean => reading === controller && !controller.signal.aborted;
-  void source
+  void (reader ?? source)
     .read(tabId, {
       signal: controller.signal,
       progress: (progress) => {
@@ -182,7 +183,7 @@ function startReading(tabId: number): void {
       if (!current() || outcome.kind === 'stopped') return;
       reading = null;
       if (outcome.kind === 'done') {
-        void startAnalysis(outcome.history, source.id);
+        void startAnalysis(outcome.history, source.id, outcome.notice);
         return;
       }
       // Échec (erreur), ou historique Netflix vide / sans anime (information)
@@ -197,7 +198,7 @@ function stopReading(): void {
 
 // ─── c) Analyse ───────────────────────────────────────────────────────────
 
-async function startAnalysis(history: CrHistoryResult, platform: ImportPlatform): Promise<void> {
+async function startAnalysis(history: CrHistoryResult, platform: ImportPlatform, notice?: string): Promise<void> {
   state.step = { kind: 'starting' };
   draw();
   try {
@@ -210,7 +211,7 @@ async function startAnalysis(history: CrHistoryResult, platform: ImportPlatform)
     state.job = result.data;
     state.plan = null;
     state.step = connectStep();
-    if (history.stats.partial) state.notice = partialNotice(history.stats);
+    state.notice = joinSentences([history.stats.partial ? partialNotice(history.stats) : '', notice ?? '']) || null;
   } catch (error: unknown) {
     log.error('Analyse non démarrée :', error);
     backToConnect({ text: t('crImport.error.unexpected'), tone: 'error', reloadTabId: null });
@@ -331,7 +332,12 @@ const actions: ImportActions = {
   choosePlatform,
   openPlatform: () => void openPlatform(),
   requestAccess,
-  read: startReading,
+  chooseNetflixMode: (mode) => {
+    state.netflixMode = mode;
+    draw();
+  },
+  read: (tabId) => startReading(tabId),
+  readFile: (tabId, file) => startReading(tabId, { read: (id, ctx) => readNetflixFile(id, file, ctx) }),
   stopReading,
   sideBySide: (tabId) => void arrangeSideBySide(tabId),
   showTab,

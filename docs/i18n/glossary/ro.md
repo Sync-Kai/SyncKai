@@ -112,6 +112,7 @@ Target: standard Romanian as used by Chrome, Netflix and big Romanian apps, with
 - Viewing activity page: **„Activitate de vizionare”** (same help page: "Deschide Activitate de vizionare").
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « pagina cu istoricul de vizionare ».
 - Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **alăturat(e)** (button « Afișează alăturat »); a hidden tab is in the background **în fundal**.
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **Descarcă toate** (Netflix Help Center, help.netflix.com/ro/node/101917, checked 2026-12-08); options « Din fișier » / « Citește pagina », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated.
 - Code note: `src/platforms/netflix/tab-op.ts` › `netflixTabOp` finds that button by its text; "mai multe" was added to its labels in the final pass of 2026-10-14, so the Netflix import reads the whole history on a Romanian profile.
 
 ## 5. Firefox

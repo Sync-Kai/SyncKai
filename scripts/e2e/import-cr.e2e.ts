@@ -272,9 +272,12 @@ describe('page d’import, historique Netflix (bout en bout)', () => {
     expect(await page.$(sel('cr-read'))).toBeNull();
     await page.locator(sel('cr-access')).click();
     // Même permission que l'interrupteur des Réglages (le service worker enregistre alors les scripts Netflix)
-    await page.waitForSelector(sel('cr-read'));
+    await page.waitForSelector(sel('cr-file'));
     expect((await trace(page)).permissionRequests).toEqual([['https://*.netflix.com/*']]);
     expect(await page.$eval(sel('platform-netflix'), (el) => el instanceof HTMLInputElement && el.checked)).toBe(true);
+    // « Depuis le fichier » proposé d'abord ; « Lire la page » : lecture de la page (« Voir plus »)
+    await page.locator('[data-choice="page"]').click();
+    await page.waitForSelector(sel('cr-read'));
     expect(await page.$eval('main', (el) => el.textContent ?? '')).toContain(fr('crImport.netflix.rule'));
 
     await page.locator(sel('cr-read')).click();
@@ -326,8 +329,57 @@ describe('page d’import, historique Netflix (bout en bout)', () => {
     expect((await trace(page)).historyInjections).toEqual(Array.from({ length: 3 }, () => 'src/content/history/history.iife.js'));
   });
 
+  it('« Depuis le fichier » : titres du fichier filtrés sur AniList, séries liées lues dans l’onglet Netflix sans aucun clic, analyse', async () => {
+    const page = await openPage({ platform: 'netflix' });
+    await page.waitForSelector(sel('cr-file'));
+    expect(await page.$(sel('cr-read'))).toBeNull();
+    // Fichier « Tout télécharger » (format relevé le 2026-12-08, lignes inventées), choisi dans le sélecteur de fichier
+    const csv = ['Title,Date', '"Ranma ½: Saison 1: Épisode 5","12/3/26"', '"One Piece: Elbaph Arc: Épisode 1170","12/2/26"', '"Mercredi: Saison 1: Épisode 1","12/1/26"', '"Le Voyage de Chihiro","11/30/26"', '"Alice in Borderland: Saison 1: Épisode 1","11/29/26"', ''].join('\n');
+    await page.$eval(
+      sel('cr-file'),
+      (input, text) => {
+        if (!(input instanceof HTMLInputElement)) return;
+        const files = new DataTransfer();
+        files.items.add(new File([text], 'NetflixViewingHistory.csv', { type: 'text/csv' }));
+        input.files = files.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+      csv,
+    );
+    await page.waitForSelector(sel('cr-apply'), { timeout: 20_000 });
+    expect(await page.evaluate(() => window.__e2eNetflix?.clicks)).toBe(0);
+    const messages = (await trace(page)).messages;
+    expect(messages.filter((m) => m.type === 'NETFLIX_IMPORT_TITLES').map((m) => (m.payload as { titles: string[] }).titles)).toEqual([['Ranma ½', 'One Piece', 'Mercredi', 'Le Voyage de Chihiro', 'Alice in Borderland']]);
+    expect(messages.find((m) => m.type === 'CR_IMPORT_ANALYZE')?.payload).toMatchObject({
+      platform: 'netflix',
+      history: {
+        seasons: [{ seriesId: '81301833', episodeNumber: 5 }, { seriesId: '80107103', episodeNumber: 1170 }, { seriesId: '60023642', episodeNumber: 1 }],
+        stats: { items: 5, pages: 1, partial: false, ignored: 1 },
+      },
+    });
+    // Alice in Borderland : titre seul, sans lien Netflix sur AniList → compté, jamais demandé à Netflix
+    expect(await page.$eval('main', (el) => el.textContent ?? '')).toContain(tl('fr', 'crImport.netflix.unlinked_one', { count: 1 }));
+  });
+
+  it('« Depuis le fichier » : autre fichier → erreur, rien n’est lu', async () => {
+    const page = await openPage({ platform: 'netflix' });
+    await page.waitForSelector(sel('cr-file'));
+    await page.$eval(sel('cr-file'), (input) => {
+      if (!(input instanceof HTMLInputElement)) return;
+      const files = new DataTransfer();
+      files.items.add(new File(['{"synckai":1}'], 'synckai-backup.json', { type: 'application/json' }));
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.waitForSelector('[data-alert]');
+    expect(await page.$eval('[data-alert]', (el) => el.textContent ?? '')).toContain(fr('crImport.netflix.wrongFile'));
+    expect((await trace(page)).messages.some((m) => m.type === 'NETFLIX_IMPORT_TITLES' || m.type === 'CR_IMPORT_ANALYZE')).toBe(false);
+  });
+
   it('« Arrêter » pendant le chargement de l’historique : aucun filtre ni analyse', async () => {
     const page = await openPage({ platform: 'netflix' });
+    await page.waitForSelector(sel('cr-file'));
+    await page.locator('[data-choice="page"]').click();
     await page.waitForSelector(sel('cr-read'));
     await page.locator(sel('cr-read')).click();
     await page.locator(sel('cr-read-stop')).click();

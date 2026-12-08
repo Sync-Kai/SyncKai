@@ -1,4 +1,4 @@
-import { t, tp } from '../../i18n';
+import { joinSentences, t, tp } from '../../i18n';
 import { MAX_HISTORY_SEASONS } from '../../platforms/crunchyroll/history';
 import { NETFLIX_HISTORY_HOOK } from '../../protocol/netflix-history';
 import {
@@ -13,6 +13,7 @@ import {
   type NetflixTitleGroup,
   type NetflixTitleVerdict,
 } from '../../platforms/netflix/history';
+import { groupNetflixCsvTitles, MAX_NETFLIX_CSV_BYTES, netflixCsvSearches, netflixCsvShows, parseNetflixCsv } from '../../platforms/netflix/history-csv';
 import { netflixTabOp, type NetflixTabOp } from '../../platforms/netflix/tab-op';
 import { isNetflixShowMetadata, type NetflixShowMetadata } from '../../platforms/netflix/metadata';
 import { hasPlatformAccess, requestPlatformAccess } from '../../browser/platform-access';
@@ -25,7 +26,8 @@ import { readErrorText, sleep, sourceParams, type HistorySource, type ReadContex
 // Historique Netflix : onglet de la page d'historique (/settings/viewed) piloté d'ici (voir platforms/netflix/history.ts) : a) lignes
 // (bouton « Voir plus » du site), b) filtre « anime » des titres distincts (AniList, paquets de NETFLIX_TITLES_PER_REQUEST),
 // c) points de lecture des seules séries gardées (une requête Netflix chacune, espacées), d) une ligne par saison vue →
-// même analyse que Crunchyroll et ADN. Les titres écartés sont seulement comptés.
+// même analyse que Crunchyroll et ADN. Les titres écartés sont seulement comptés. Variante « Depuis le fichier »
+// (readNetflixFile) : a) remplacé par le fichier « Tout télécharger » choisi par l'utilisateur, sans identifiant Netflix.
 
 const log = createLogger('import-cr');
 
@@ -114,7 +116,7 @@ async function checkTitles(titles: string[], stopped: () => boolean, signal: Abo
 }
 
 /** Métadonnées (avec points de lecture) d'une série : ses vidéos essayées tour à tour ; 'absent' / 'silent' : recharger l'onglet */
-async function loadNetflixShow(tab: ReturnType<typeof netflixTab>, group: NetflixTitleGroup): Promise<NetflixShowMetadata | null | 'absent' | 'silent'> {
+async function loadNetflixShow(tab: ReturnType<typeof netflixTab>, group: Pick<NetflixTitleGroup, 'movieIds'>): Promise<NetflixShowMetadata | null | 'absent' | 'silent'> {
   for (const movieId of group.movieIds) {
     const started = Date.now();
     const raw = await tab.show(movieId);
@@ -125,82 +127,141 @@ async function loadNetflixShow(tab: ReturnType<typeof netflixTab>, group: Netfli
   return null;
 }
 
-async function readNetflix(tabId: number, ctx: ReadContext): Promise<ReadOutcome> {
-  const stopped = (): boolean => ctx.signal.aborted;
-  const STOPPED: ReadOutcome = { kind: 'stopped' };
-  let progress: Extract<ReadProgress, { kind: 'netflix' }> = { kind: 'netflix', phase: 'rows', done: 0, total: 0 };
-  const update = (patch: Partial<typeof progress>): void => {
-    if (stopped()) return;
+type NetflixProgress = Extract<ReadProgress, { kind: 'netflix' }>;
+type ShowCandidate = Pick<NetflixTitleGroup, 'movieIds'> & { verdict: NetflixTitleVerdict };
+const STOPPED: ReadOutcome = { kind: 'stopped' };
+
+/** Progression publiée (rien après l'arrêt) */
+function progressOf(ctx: ReadContext, initial: NetflixProgress): (patch: Partial<NetflixProgress>) => void {
+  let progress = initial;
+  return (patch) => {
+    if (ctx.signal.aborted) return;
     progress = { ...progress, ...patch };
     ctx.progress(progress);
   };
+}
+
+/** Filtre « anime » des titres distincts, par paquets de NETFLIX_TITLES_PER_REQUEST : un verdict par titre, ou fin de la lecture */
+async function filterTitles(titles: readonly string[], ctx: ReadContext, update: (patch: Partial<NetflixProgress>) => void): Promise<NetflixTitleVerdict[] | ReadOutcome> {
+  const stopped = (): boolean => ctx.signal.aborted;
+  update({ phase: 'titles', done: 0, total: titles.length });
+  const verdicts: NetflixTitleVerdict[] = [];
+  for (let start = 0; start < titles.length; start += NETFLIX_TITLES_PER_REQUEST) {
+    const chunk = titles.slice(start, start + NETFLIX_TITLES_PER_REQUEST);
+    const result = await checkTitles(chunk, stopped, ctx.signal);
+    if (result === null || stopped()) return STOPPED;
+    if (!result.ok) return { kind: 'failed', error: result.message, reloadTabId: null };
+    verdicts.push(...result.data);
+    update({ done: start + chunk.length });
+  }
+  return verdicts;
+}
+
+/**
+ * Séries gardées lues sur Netflix (une requête chacune, espacées), puis une ligne par saison vue → analyse. `ignored` :
+ * titres déjà écartés ; `countMissing` : une série introuvable compte parmi eux (lecture de la page : titre de l'historique).
+ */
+async function readShows(
+  tabId: number,
+  candidates: readonly ShowCandidate[],
+  ctx: ReadContext,
+  update: (patch: Partial<NetflixProgress>) => void,
+  read: { items: number; pages: number; partial: boolean; ignored: number; countMissing: boolean; titles: number; moreUnrecognized?: boolean; notice?: string },
+): Promise<ReadOutcome> {
+  const stopped = (): boolean => ctx.signal.aborted;
   const tab = netflixTab(tabId);
+  update({ phase: 'shows', done: 0, total: candidates.length });
+  const shows = new Map<string, { show: NetflixShowMetadata; verdict: NetflixTitleVerdict }>();
+  let ignored = read.ignored;
+  for (const [index, candidate] of candidates.entries()) {
+    if (index > 0) await sleep(NETFLIX_SHOW_GAP_MS, ctx.signal);
+    if (stopped()) return STOPPED;
+    const show = await loadNetflixShow(tab, candidate);
+    if (stopped()) return STOPPED;
+    if (show === 'absent' || show === 'silent') return { kind: 'failed', error: t('crImport.read.error.noScript', sourceParams(netflixSource)), reloadTabId: tabId };
+    // Série lue liée sur AniList (ou au même titre) ; deux titres de l'historique peuvent mener à la même série
+    if (show && keepsShow(candidate.verdict, show)) shows.set(show.showId, { show, verdict: candidate.verdict });
+    else if (read.countMissing) ignored++;
+    update({ done: index + 1 });
+  }
+
+  const { completionPercentage, completionTrigger } = await getSettings();
+  if (stopped()) return STOPPED;
+  const seasons = [...shows.values()].flatMap(({ show, verdict }) => {
+    const watched = reduceNetflixShow(show, completionPercentage, completionTrigger);
+    // Titre seul nettement contredit par la série (prises de vues réelles) : ignoré comme les titres sans fiche
+    if (watched.length === 0 || !titleOnlyContradicted(verdict, show, watched)) return watched;
+    ignored++;
+    return [];
+  });
+  // Chiffres seulement : jamais de titre de l'historique dans le journal
+  log.info(`Historique Netflix : ${read.items} lignes, ${read.titles} titres, ${shows.size} séries gardées, ${seasons.length} saisons vues`);
+  if (seasons.length === 0) return { kind: 'failed', error: null, reloadTabId: null, notice: joinSentences([tp('crImport.netflix.noAnime', read.titles), read.notice ?? '']) };
+  const stats = { items: read.items, pages: read.pages, partial: read.partial || seasons.length > MAX_HISTORY_SEASONS, ignored, ...(read.moreUnrecognized ? { moreUnrecognized: true } : {}) };
+  return { kind: 'done', history: { seasons: seasons.slice(0, MAX_HISTORY_SEASONS), stats }, ...(read.notice ? { notice: read.notice } : {}) };
+}
+
+/** Échec imprévu : onglet fermé, rechargé ou parti de netflix.com (executeScript échoue) */
+function interrupted(ctx: ReadContext, error: unknown): ReadOutcome {
+  if (ctx.signal.aborted) return STOPPED;
+  log.warn('Lecture de l’historique Netflix interrompue :', error instanceof Error ? error.message : String(error));
+  return { kind: 'failed', error: t('crImport.read.error.interrupted'), reloadTabId: null };
+}
+
+async function readNetflix(tabId: number, ctx: ReadContext): Promise<ReadOutcome> {
+  const stopped = (): boolean => ctx.signal.aborted;
+  const update = progressOf(ctx, { kind: 'netflix', phase: 'rows', done: 0, total: 0 });
   try {
     await arrangeSideBySide(tabId);
-    const read = await readNetflixHistory(tab, { sleep: (ms) => sleep(ms, ctx.signal), stopped }, (rows, _clicks, hidden) => update({ done: rows, hidden }));
+    const read = await readNetflixHistory(netflixTab(tabId), { sleep: (ms) => sleep(ms, ctx.signal), stopped }, (rows, _clicks, hidden) => update({ done: rows, hidden }));
     if (read === null || stopped()) return STOPPED;
     if (!read.ok) return { kind: 'failed', error: readErrorText(netflixSource, read.code), reloadTabId: read.code === 'unavailable' ? tabId : null };
     const { rows, clicks, partial, moreUnrecognized } = read.read;
     const groups = groupNetflixRows(rows);
     if (groups.length === 0) return { kind: 'failed', error: null, reloadTabId: null, notice: t('crImport.netflix.empty') };
 
-    update({ phase: 'titles', done: 0, total: groups.length });
-    const verdicts = new Map<NetflixTitleGroup, NetflixTitleVerdict>();
-    for (let start = 0; start < groups.length; start += NETFLIX_TITLES_PER_REQUEST) {
-      const chunk = groups.slice(start, start + NETFLIX_TITLES_PER_REQUEST);
-      const result = await checkTitles(
-        chunk.map((group) => group.title),
-        stopped,
-        ctx.signal,
-      );
-      if (result === null || stopped()) return STOPPED;
-      if (!result.ok) return { kind: 'failed', error: result.message, reloadTabId: null };
-      chunk.forEach((group, index) => {
-        const verdict = result.data[index];
-        if (verdict) verdicts.set(group, verdict);
-      });
-      update({ done: start + chunk.length });
-    }
-
-    const kept = groups.filter((group) => {
-      const verdict = verdicts.get(group);
-      return verdict !== undefined && needsMetadata(verdict);
+    const verdicts = await filterTitles(
+      groups.map((group) => group.title),
+      ctx,
+      update,
+    );
+    if (!Array.isArray(verdicts)) return verdicts;
+    const candidates = groups.flatMap((group, index) => {
+      const verdict = verdicts[index];
+      return verdict !== undefined && needsMetadata(verdict) ? [{ movieIds: group.movieIds, verdict }] : [];
     });
-    update({ phase: 'shows', done: 0, total: kept.length });
-    const shows = new Map<string, { show: NetflixShowMetadata; verdict: NetflixTitleVerdict }>();
-    let ignored = groups.length - kept.length;
-    for (const [index, group] of kept.entries()) {
-      if (index > 0) await sleep(NETFLIX_SHOW_GAP_MS, ctx.signal);
-      if (stopped()) return STOPPED;
-      const show = await loadNetflixShow(tab, group);
-      if (stopped()) return STOPPED;
-      if (show === 'absent' || show === 'silent') return { kind: 'failed', error: t('crImport.read.error.noScript', sourceParams(netflixSource)), reloadTabId: tabId };
-      const verdict = verdicts.get(group);
-      // Série lue liée sur AniList (ou au même titre) ; deux titres de l'historique peuvent mener à la même série
-      if (show && verdict && keepsShow(verdict, show)) shows.set(show.showId, { show, verdict });
-      else ignored++;
-      update({ done: index + 1 });
-    }
-
-    const { completionPercentage, completionTrigger } = await getSettings();
-    if (stopped()) return STOPPED;
-    const seasons = [...shows.values()].flatMap(({ show, verdict }) => {
-      const watched = reduceNetflixShow(show, completionPercentage, completionTrigger);
-      // Titre seul nettement contredit par la série (prises de vues réelles) : ignoré comme les titres sans fiche
-      if (watched.length === 0 || !titleOnlyContradicted(verdict, show, watched)) return watched;
-      ignored++;
-      return [];
-    });
-    // Chiffres seulement : jamais de titre de l'historique dans le journal
-    log.info(`Historique Netflix : ${rows.length} lignes, ${groups.length} titres, ${shows.size} séries gardées, ${seasons.length} saisons vues`);
-    if (seasons.length === 0) return { kind: 'failed', error: null, reloadTabId: null, notice: tp('crImport.netflix.noAnime', groups.length) };
-    const stats = { items: rows.length, pages: clicks + 1, partial: partial || seasons.length > MAX_HISTORY_SEASONS, ignored, ...(moreUnrecognized ? { moreUnrecognized } : {}) };
-    return { kind: 'done', history: { seasons: seasons.slice(0, MAX_HISTORY_SEASONS), stats } };
+    return await readShows(tabId, candidates, ctx, update, { items: rows.length, pages: clicks + 1, partial, ignored: groups.length - candidates.length, countMissing: true, titles: groups.length, moreUnrecognized });
   } catch (error: unknown) {
-    if (stopped()) return STOPPED;
-    // Onglet fermé, rechargé ou parti de netflix.com : executeScript échoue
-    log.warn('Lecture de l’historique Netflix interrompue :', error instanceof Error ? error.message : String(error));
-    return { kind: 'failed', error: t('crImport.read.error.interrupted'), reloadTabId: null };
+    return interrupted(ctx, error);
+  }
+}
+
+/**
+ * Historique depuis le fichier « Tout télécharger » de la page d'historique (NetflixViewingHistory.csv, choisi par
+ * l'utilisateur, lu ici, jamais envoyé ni gardé) : titres sans identifiant → filtre AniList, puis séries des liens Netflix
+ * des fiches trouvées lues dans l'onglet Netflix (mêmes requêtes que la lecture de la page). SyncKai ne clique rien.
+ */
+export async function readNetflixFile(tabId: number, file: Blob, ctx: ReadContext): Promise<ReadOutcome> {
+  const update = progressOf(ctx, { kind: 'netflix', phase: 'rows', done: 0, total: 0, file: true });
+  const wrongFile: ReadOutcome = { kind: 'failed', error: t('crImport.netflix.wrongFile'), reloadTabId: null };
+  try {
+    if (file.size > MAX_NETFLIX_CSV_BYTES) return wrongFile;
+    const csv = parseNetflixCsv(await file.text());
+    if (ctx.signal.aborted) return STOPPED;
+    if (!csv.ok) return wrongFile;
+    const groups = groupNetflixCsvTitles(csv.titles);
+    if (groups.length === 0) return { kind: 'failed', error: null, reloadTabId: null, notice: t('crImport.netflix.empty') };
+    update({ done: csv.titles.length });
+
+    const verdicts = await filterTitles(netflixCsvSearches(groups), ctx, update);
+    if (!Array.isArray(verdicts)) return verdicts;
+    const { showIds, unlinked, ignored } = netflixCsvShows(groups, verdicts);
+    // Série lue par l'identifiant que lie AniList : gardée seulement si Netflix renvoie bien cette série
+    const candidates = showIds.map((id) => ({ movieIds: [id], verdict: { title: id, showIds: [id], titleMatch: false, titleEntries: [] } }));
+    const notice = unlinked > 0 ? tp('crImport.netflix.unlinked', unlinked) : undefined;
+    return await readShows(tabId, candidates, ctx, update, { items: csv.titles.length, pages: 1, partial: csv.partial, ignored, countMissing: false, titles: groups.length, ...(notice ? { notice } : {}) });
+  } catch (error: unknown) {
+    return interrupted(ctx, error);
   }
 }
 

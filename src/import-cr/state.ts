@@ -31,10 +31,15 @@ export type Step =
   | (ReadStep & { tabId: number })
   | { kind: 'starting' };
 
+/** Lecture Netflix : fichier « Tout télécharger » choisi par l'utilisateur (recommandé), ou page d'historique (« Voir plus ») */
+export type NetflixMode = 'file' | 'page';
+
 export interface PageState {
   loaded: boolean;
   /** Plateforme choisie pour une nouvelle lecture (l'aperçu garde la sienne) */
   platform: ImportPlatform;
+  /** Netflix : façon de lire l'historique, gardée d'une lecture à l'autre (« Arrêter », échec) */
+  netflixMode: NetflixMode;
   platforms: Record<ImportPlatform, PlatformTab>;
   connected: boolean;
   job: CrImportJob | null;
@@ -60,6 +65,7 @@ const noTab = (): PlatformTab => ({ access: null, tabId: null, tabTitle: null })
 export const state: PageState = {
   loaded: false,
   platform: 'crunchyroll',
+  netflixMode: 'file',
   platforms: { crunchyroll: noTab(), adn: noTab(), netflix: noTab() },
   connected: true,
   job: null,

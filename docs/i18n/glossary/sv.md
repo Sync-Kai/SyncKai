@@ -94,6 +94,7 @@ Target: standard Swedish as used by Chrome, Firefox, Netflix and YouTube in Swed
 - The page itself is called **Streamingaktivitet** in Swedish (same article, step 3; also help.netflix.com/sv/node/22205); the catalog uses that name.
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « sidan med din visningshistorik ».
 - Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **sida vid sida** (button « Visa sida vid sida »); a hidden tab is in the background **i bakgrunden**.
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **Ladda ner alla** (Netflix Help Center, help.netflix.com/sv/node/101917, checked 2026-12-08); options « Från filen » / « Läs sidan », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated.
 
 ## Development builds only
 

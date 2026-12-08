@@ -108,7 +108,8 @@ export function ReadingCard({ step, platform, onStop, onSideBySide }: { step: Re
       {step.phase === 'rows' && step.hidden === true && (
         <Alert tone="warn" icon="window" message={t('crImport.netflix.hidden')} action={{ label: t('crImport.netflix.sideBySide'), focusKey: 'cr-side-by-side', onClick: onSideBySide }} />
       )}
-      <Hint icon="window" text={t('crImport.netflix.keepTab')} />
+      {/* Fichier choisi : l'onglet Netflix sert seulement aux points de lecture, sans clic ni fenêtres côte à côte */}
+      <Hint icon="window" text={step.file === true ? t('crImport.read.keepTab', platformParams(platform)) : t('crImport.netflix.keepTab')} />
     </section>
   );
 }

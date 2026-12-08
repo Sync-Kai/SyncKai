@@ -1,0 +1,119 @@
+import { titleKey } from '../../shared/title';
+import { MAX_NETFLIX_HISTORY_ROWS, type NetflixRowTitle, type NetflixTitleVerdict } from './history';
+
+// Historique Netflix depuis le fichier « Tout télécharger » de la page d'historique (pur, testé). Format relevé le
+// 2026-12-08 sur des profils français, anglais et japonais : NetflixViewingHistory.csv, UTF-8 sans BOM, fins de ligne LF,
+// en-tête « Title,Date » dans toutes les langues, une ligne par visionnage (la plus récente d'abord), champs entre
+// guillemets, date M/D/YY (ignorée). Aucun identifiant Netflix : les séries sont retrouvées par les liens Netflix des
+// fiches AniList trouvées pour leur titre (sources/netflix.ts). Le fichier est lu dans la page d'import, jamais envoyé.
+
+/** Fichier plus gros : pas un historique Netflix (≈ 80 octets par ligne, 6 000 lignes ≈ 0,5 Mo) */
+export const MAX_NETFLIX_CSV_BYTES = 10_000_000;
+
+const clean = (value: string): string => value.replace(/\s+/g, ' ').trim();
+
+/** Enregistrements CSV (RFC 4180) : « "" » dans un champ entre guillemets, virgules entre guillemets, LF ou CRLF ; `max` au plus */
+function csvRecords(text: string, max: number): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length && records.length < max; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') field += c;
+      else if (text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') {
+      record.push(field);
+      field = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      record.push(field);
+      field = '';
+      // Ligne vide ignorée
+      if (record.length > 1 || record[0] !== '') records.push(record);
+      record = [];
+    } else field += c;
+  }
+  if (records.length < max && (field !== '' || record.length > 0)) records.push([...record, field]);
+  return records;
+}
+
+export type NetflixCsvRead = { ok: true; titles: string[]; partial: boolean } | { ok: false };
+
+/** Texte du fichier → titres des lignes (les MAX_NETFLIX_HISTORY_ROWS plus récentes) ; autre fichier (en-tête différent) : refusé */
+export function parseNetflixCsv(raw: string): NetflixCsvRead {
+  const text = raw.startsWith('﻿') ? raw.slice(1) : raw;
+  const [header, ...rows] = csvRecords(text, MAX_NETFLIX_HISTORY_ROWS + 2);
+  if (header?.length !== 2 || header[0]?.trim() !== 'Title' || header[1]?.trim() !== 'Date') return { ok: false };
+  const titles = rows.flatMap((row) => clean(row[0] ?? '').slice(0, 300) || []);
+  return { ok: true, titles: titles.slice(0, MAX_NETFLIX_HISTORY_ROWS), partial: titles.length > MAX_NETFLIX_HISTORY_ROWS };
+}
+
+/**
+ * Titre d'une ligne → série, saison, épisode. Segments séparés par « : » (deux-points ASCII puis espace) dans toutes les
+ * langues relevées, japonais compris ; l'épisode n'est PAS entre guillemets (contrairement à la page, splitNetflixTitle).
+ * Dernier segment = épisode, celui d'avant = saison à partir de 3 segments, le reste = série ; 1 segment : film (titre
+ * entier). « Re:ZERO » (sans espace) et le deux-points pleine chasse « ： » d'un titre japonais ne sont jamais coupés.
+ */
+export function splitNetflixCsvTitle(title: string): NetflixRowTitle {
+  const value = clean(title);
+  const parts = value.split(/:\s+/).map(clean).filter(Boolean);
+  if (parts.length < 2) return { series: value, season: null, episode: null };
+  if (parts.length === 2) return { series: parts[0] ?? value, season: null, episode: parts[1] ?? null };
+  return { series: parts.slice(0, -2).join(': '), season: parts.at(-2) ?? null, episode: parts.at(-1) ?? null };
+}
+
+/** Série vue dans le fichier : titres à chercher sur AniList (la série, et le titre entier si c'est peut-être un film) */
+export interface NetflixCsvGroup {
+  title: string;
+  searches: string[];
+}
+
+/**
+ * Titres (plus récents d'abord) → séries distinctes (titre normalisé), dans l'ordre du dernier visionnage. Une série vue
+ * sur UNE seule ligne à 2 segments est peut-être un film au titre avec « : » (« Demon Slayer: Infinity Castle ») : le
+ * titre entier est cherché aussi.
+ */
+export function groupNetflixCsvTitles(titles: readonly string[]): NetflixCsvGroup[] {
+  const groups = new Map<string, { title: string; rows: number; full: string | null }>();
+  for (const title of titles) {
+    const { series, season, episode } = splitNetflixCsvTitle(title);
+    const key = titleKey(series);
+    const group = groups.get(key);
+    if (group) group.rows++;
+    else groups.set(key, { title: series, rows: 1, full: episode !== null && season === null ? clean(title) : null });
+  }
+  return [...groups.values()].map(({ title, rows, full }) => ({ title, searches: rows === 1 && full ? [title, full] : [title] }));
+}
+
+/** Titres distincts à chercher (une recherche AniList chacun), dans l'ordre des séries */
+export function netflixCsvSearches(groups: readonly NetflixCsvGroup[]): string[] {
+  const searches = new Map<string, string>();
+  for (const search of groups.flatMap((group) => group.searches)) if (!searches.has(titleKey(search))) searches.set(titleKey(search), search);
+  return [...searches.values()];
+}
+
+/**
+ * Séries Netflix à lire : identifiants liés par les fiches AniList trouvées (distincts, ordre du dernier visionnage).
+ * Une série dont seule une fiche porte le titre, sans lien Netflix, ne peut pas être lue sans identifiant : comptée
+ * (`unlinked`, la lecture de la page la retrouve), jamais devinée ni cherchée sur Netflix. Ni lien ni titre : ignorée.
+ */
+export function netflixCsvShows(groups: readonly NetflixCsvGroup[], verdicts: readonly NetflixTitleVerdict[]): { showIds: string[]; unlinked: number; ignored: number } {
+  const byKey = new Map(verdicts.map((verdict) => [titleKey(verdict.title), verdict]));
+  const showIds = new Set<string>();
+  let unlinked = 0;
+  let ignored = 0;
+  for (const group of groups) {
+    const found = group.searches.flatMap((search) => byKey.get(titleKey(search)) ?? []);
+    const ids = found.flatMap((verdict) => verdict.showIds);
+    if (ids.length > 0) ids.forEach((id) => showIds.add(id));
+    else if (found.some((verdict) => verdict.titleMatch)) unlinked++;
+    else ignored++;
+  }
+  return { showIds: [...showIds], unlinked, ignored };
+}

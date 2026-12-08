@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_NETFLIX_HISTORY_ROWS, type NetflixTitleVerdict } from './history';
+import { groupNetflixCsvTitles, netflixCsvSearches, netflixCsvShows, parseNetflixCsv, splitNetflixCsvTitle } from './history-csv';
+
+// Fichier « Tout télécharger » de la page d'historique Netflix (NetflixViewingHistory.csv, format relevé le 2026-12-08 sur
+// des profils français, anglais et japonais) : en-tête « Title,Date », un visionnage par ligne, le plus récent d'abord,
+// champs entre guillemets, date M/D/YY. Lignes INVENTÉES dans ce format (jamais le fichier d'un utilisateur).
+const FR = [
+  'Title,Date',
+  '"Frieren: La fin de l\'aventure","12/3/26"',
+  '"Frieren: Le héros est mort","12/2/26"',
+  '"Alice in Borderland: Saison 1: Épisode 1","11/30/26"',
+  '"Le Voyage de Chihiro","11/29/26"',
+  '"Demon Slayer: Infinity Castle","11/28/26"',
+  '',
+].join('\n');
+
+const EN = [
+  'Title,Date',
+  '"Frieren: Beyond Journey\'s End: The Journey\'s End","12/3/26"',
+  '"Re:ZERO -Starting Life in Another World-: Season 3: Episode 5","12/1/26"',
+  '"Alice in Borderland: Limited Series: Episode 2","11/30/26"',
+  '"Mobile Suit Gundam: The Witch from Mercury: Season 1: Episode 2","11/29/26"',
+  '"Hello, ""World"": Part 2: Episode 1","11/28/26"',
+].join('\r\n');
+
+const JA = ['Title,Date', '"今際の国のアリス: シーズン1: エピソード１","12/3/26"', '"ソードアート・オンライン オルタナティブ：ガンゲイル・オンライン: 第1話","12/2/26"', '"千と千尋の神隠し","12/1/26"', ''].join('\n');
+
+describe('fichier d’historique Netflix (CSV)', () => {
+  it('lit le titre de chaque ligne, le plus récent d’abord (FR, LF)', () => {
+    expect(parseNetflixCsv(FR)).toEqual({
+      ok: true,
+      titles: ['Frieren: La fin de l\'aventure', 'Frieren: Le héros est mort', 'Alice in Borderland: Saison 1: Épisode 1', 'Le Voyage de Chihiro', 'Demon Slayer: Infinity Castle'],
+      partial: false,
+    });
+  });
+
+  it('guillemets doublés et virgule entre guillemets ; fins de ligne CRLF (EN)', () => {
+    const read = parseNetflixCsv(EN);
+    expect(read.ok && read.titles).toEqual([
+      'Frieren: Beyond Journey\'s End: The Journey\'s End',
+      'Re:ZERO -Starting Life in Another World-: Season 3: Episode 5',
+      'Alice in Borderland: Limited Series: Episode 2',
+      'Mobile Suit Gundam: The Witch from Mercury: Season 1: Episode 2',
+      'Hello, "World": Part 2: Episode 1',
+    ]);
+  });
+
+  it('BOM ignoré ; profil japonais', () => {
+    const read = parseNetflixCsv(`﻿${JA}`);
+    expect(read.ok && read.titles).toEqual(['今際の国のアリス: シーズン1: エピソード１', 'ソードアート・オンライン オルタナティブ：ガンゲイル・オンライン: 第1話', '千と千尋の神隠し']);
+  });
+
+  it('en-tête seul : historique vide', () => {
+    expect(parseNetflixCsv('Title,Date\n')).toEqual({ ok: true, titles: [], partial: false });
+  });
+
+  it('autre fichier (en-tête différent, vide, binaire) : refusé', () => {
+    expect(parseNetflixCsv('Name,Date\n"A","1/1/26"\n').ok).toBe(false);
+    expect(parseNetflixCsv('Title,Date,Profile\n"A","1/1/26","x"\n').ok).toBe(false);
+    expect(parseNetflixCsv('').ok).toBe(false);
+    expect(parseNetflixCsv('\u0000PK\u0003\u0004').ok).toBe(false);
+  });
+
+  it('au plus MAX_NETFLIX_HISTORY_ROWS lignes (les plus récentes) : au-delà, historique partiel', () => {
+    const rows = Array.from({ length: MAX_NETFLIX_HISTORY_ROWS + 2 }, (_, i) => `"Série ${i}: Saison 1: Épisode 1","1/1/26"`);
+    const read = parseNetflixCsv(['Title,Date', ...rows].join('\n'));
+    expect(read.ok && read.titles.length).toBe(MAX_NETFLIX_HISTORY_ROWS);
+    expect(read.ok && read.titles[0]).toBe('Série 0: Saison 1: Épisode 1');
+    expect(read.ok && read.partial).toBe(true);
+  });
+});
+
+describe('titre d’une ligne du fichier (sans guillemets autour de l’épisode)', () => {
+  it('1 segment : film ou titre seul', () => {
+    expect(splitNetflixCsvTitle('Le Voyage de Chihiro')).toEqual({ series: 'Le Voyage de Chihiro', season: null, episode: null });
+    // « : » sans espace : jamais coupé
+    expect(splitNetflixCsvTitle('Re:ZERO')).toEqual({ series: 'Re:ZERO', season: null, episode: null });
+  });
+
+  it('2 segments : série et épisode', () => {
+    expect(splitNetflixCsvTitle('Frieren: La fin de l\'aventure')).toEqual({ series: 'Frieren', season: null, episode: 'La fin de l\'aventure' });
+  });
+
+  it('3 segments : série, saison, épisode (FR, EN, JA avec chiffres pleine chasse)', () => {
+    expect(splitNetflixCsvTitle('Alice in Borderland: Saison 1: Épisode 1')).toEqual({ series: 'Alice in Borderland', season: 'Saison 1', episode: 'Épisode 1' });
+    expect(splitNetflixCsvTitle('Re:ZERO -Starting Life in Another World-: Season 3: Episode 5')).toEqual({ series: 'Re:ZERO -Starting Life in Another World-', season: 'Season 3', episode: 'Episode 5' });
+    expect(splitNetflixCsvTitle('今際の国のアリス: シーズン1: エピソード１')).toEqual({ series: '今際の国のアリス', season: 'シーズン1', episode: 'エピソード１' });
+    // Série dont le nom contient « : », sans saison : coupée comme par la lecture de la page (accepté)
+    expect(splitNetflixCsvTitle('Frieren: Beyond Journey\'s End: The Journey\'s End')).toEqual({ series: 'Frieren', season: 'Beyond Journey\'s End', episode: 'The Journey\'s End' });
+  });
+
+  it('4 segments : le nom de la série garde son « : »', () => {
+    expect(splitNetflixCsvTitle('Mobile Suit Gundam: The Witch from Mercury: Season 1: Episode 2')).toEqual({ series: 'Mobile Suit Gundam: The Witch from Mercury', season: 'Season 1', episode: 'Episode 2' });
+  });
+
+  it('deux-points pleine chasse « ： » dans un titre japonais : jamais coupé', () => {
+    expect(splitNetflixCsvTitle('ソードアート・オンライン オルタナティブ：ガンゲイル・オンライン: 第1話')).toEqual({ series: 'ソードアート・オンライン オルタナティブ：ガンゲイル・オンライン', season: null, episode: '第1話' });
+    expect(splitNetflixCsvTitle('ソードアート・オンライン オルタナティブ：ガンゲイル・オンライン')).toEqual({ series: 'ソードアート・オンライン オルタナティブ：ガンゲイル・オンライン', season: null, episode: null });
+  });
+});
+
+const verdict = (title: string, patch: Partial<NetflixTitleVerdict> = {}): NetflixTitleVerdict => ({ title, showIds: [], titleMatch: false, titleEntries: [], ...patch });
+
+describe('séries du fichier et recherches AniList', () => {
+  it('lignes → séries (titre normalisé), dans l’ordre du dernier visionnage', () => {
+    const groups = groupNetflixCsvTitles(['Frieren: La fin de l\'aventure', 'Alice in Borderland: Saison 1: Épisode 2', 'FRIEREN: Le héros est mort', 'Alice in Borderland: Saison 1: Épisode 1', '今際の国のアリス: シーズン1: エピソード１', '今際の国のアリス: シーズン1: エピソード２']);
+    expect(groups).toEqual([
+      { title: 'Frieren', searches: ['Frieren'] },
+      { title: 'Alice in Borderland', searches: ['Alice in Borderland'] },
+      { title: '今際の国のアリス', searches: ['今際の国のアリス'] },
+    ]);
+  });
+
+  it('titre à 2 segments vu UNE seule fois (film au titre avec « : » ?) : titre entier ET série cherchés', () => {
+    const groups = groupNetflixCsvTitles(['Demon Slayer: Infinity Castle', 'Frieren: La fin de l\'aventure', 'Frieren: Le héros est mort', 'Le Voyage de Chihiro']);
+    expect(groups).toEqual([
+      { title: 'Demon Slayer', searches: ['Demon Slayer', 'Demon Slayer: Infinity Castle'] },
+      { title: 'Frieren', searches: ['Frieren'] },
+      { title: 'Le Voyage de Chihiro', searches: ['Le Voyage de Chihiro'] },
+    ]);
+    // Une recherche par titre distinct
+    expect(netflixCsvSearches([...groups, { title: 'demon slayer', searches: ['demon slayer'] }])).toEqual(['Demon Slayer', 'Demon Slayer: Infinity Castle', 'Frieren', 'Le Voyage de Chihiro']);
+  });
+
+  it('identifiants Netflix des fiches AniList trouvées ; titre seul compté (jamais demandé à Netflix) ; le reste ignoré', () => {
+    const groups = groupNetflixCsvTitles(['Demon Slayer: Infinity Castle', 'Frieren: A', 'Frieren: B', 'Alice in Borderland: Saison 1: Épisode 1', 'Mercredi: Saison 1: Épisode 1', 'Ranma ½: Saison 1: Épisode 1']);
+    // Verdicts du filtre (un par titre cherché)
+    const verdicts = [
+      verdict('Demon Slayer', { showIds: ['80000001'], titleMatch: true }),
+      verdict('Demon Slayer: Infinity Castle', { showIds: ['80000002', '80000001'] }),
+      verdict('Frieren', { showIds: ['80000003'] }),
+      verdict('Alice in Borderland', { titleMatch: true }),
+      verdict('Mercredi'),
+      verdict('Ranma ½', { showIds: ['80000003'] }),
+    ];
+    expect(netflixCsvShows(groups, verdicts)).toEqual({ showIds: ['80000001', '80000002', '80000003'], unlinked: 1, ignored: 1 });
+  });
+});

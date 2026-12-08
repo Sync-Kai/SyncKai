@@ -142,6 +142,7 @@ Binding for every change to `src/i18n/locales/zh-CN.json` and `public/_locales/z
 - “Viewing activity” page: 观看记录 (Netflix zh-Hans account page name, used in `crImport.*`).
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « 观看记录页面 (unquoted) ».
 - Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **并排** (button « 并排显示 »); a hidden tab is in the background **后台**.
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **全部下载** (Netflix Help Center, help.netflix.com/zh-cn/node/101917, checked 2026-12-08); options « 从文件 » / « 读取页面 », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated. The unlinked titles may not be anime: 作品, not 番剧.
 - “Show more” button at the bottom of netflix.com/viewingactivity: **unknown**. Not verified on the real page with high confidence; the catalog text (`crImport.netflix.rule`) uses the generic “显示更多”, to be checked before relying on it in code.
 
 ## Development builds only

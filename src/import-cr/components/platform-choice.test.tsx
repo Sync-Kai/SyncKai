@@ -24,7 +24,9 @@ function actions(): ImportActions {
     choosePlatform: vi.fn(),
     openPlatform: vi.fn(),
     requestAccess: vi.fn(),
+    chooseNetflixMode: vi.fn(),
     read: vi.fn(),
+    readFile: vi.fn(),
     stopReading: vi.fn(),
     sideBySide: vi.fn(),
     showTab: vi.fn(),
@@ -104,6 +106,41 @@ describe('import, étape 1 : choix de la plateforme', () => {
     expect(focus('cr-read')).toBeNull();
     await act(() => focus('cr-access')?.click());
     expect(a.requestAccess).toHaveBeenCalledWith('netflix');
+  });
+
+  it('Netflix : « Depuis le fichier » d’abord (recommandé), le fichier choisi est lu avec l’onglet Netflix', async () => {
+    const a = actions();
+    const netflix = { access: true, tabId: 9, tabTitle: 'Netflix' };
+    await show(page({ platform: 'netflix', platforms: { ...page().platforms, netflix } }), a);
+    expect([...container.querySelectorAll<HTMLElement>('[data-choice]')].map((el) => el.dataset.choice)).toEqual(['file', 'page']);
+    expect((focus('cr-netflix-mode-file') as HTMLInputElement).checked).toBe(true);
+    expect(container.textContent).toContain(t('crImport.netflix.fileHelp'));
+    expect(container.textContent).toContain(t('settings.recommended'));
+    expect(focus('cr-read')).toBeNull();
+    const input = focus('cr-file') as HTMLInputElement;
+    expect(input.accept).toBe('.csv,text/csv');
+    const file = new File(['Title,Date\n'], 'NetflixViewingHistory.csv', { type: 'text/csv' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    await act(() => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(a.readFile).toHaveBeenCalledWith(9, file);
+    expect(a.read).not.toHaveBeenCalled();
+  });
+
+  it('Netflix : « Lire la page » garde la lecture de la page (« Voir plus »)', async () => {
+    const a = actions();
+    const netflix = { access: true, tabId: 9, tabTitle: 'Netflix' };
+    await show(page({ platform: 'netflix', platforms: { ...page().platforms, netflix } }), a);
+    expect(container.textContent).not.toContain(t('crImport.netflix.rule'));
+    await act(() => focus('cr-netflix-mode-page')?.click());
+    expect(a.chooseNetflixMode).toHaveBeenCalledWith('page');
+    await show(page({ platform: 'netflix', netflixMode: 'page', platforms: { ...page().platforms, netflix } }), a);
+    expect((focus('cr-netflix-mode-page') as HTMLInputElement).checked).toBe(true);
+    expect(container.textContent).toContain(t('crImport.netflix.rule'));
+    expect(focus('cr-file')).toBeNull();
+    await act(() => focus('cr-read')?.click());
+    expect(a.read).toHaveBeenCalledWith(9);
   });
 
   it('aucun compte connecté : les tuiles et l’alerte seulement', async () => {

@@ -97,6 +97,7 @@ Paths keep ` › ` and the exact labels: « Настройки › Просмо�
 - « Viewing activity » page: **История просмотра** (name of the profile section in the same Russian help article).
 - Since 2026-11-13 Netflix moved the page to /settings/viewed with a new title: `crImport.netflix.rule`, `crImport.netflix.keepTab` and `crImport.read.error.netflixLoggedOut` no longer quote Netflix's page name; they describe it generically as « страница истории просмотров ».
 - Netflix import windows (2026-12-08, `crImport.netflix.keepTab`, `crImport.netflix.hidden`, `crImport.netflix.sideBySide`): side by side **рядом** (button « Показать рядом »); a hidden tab is in the background **в фоне**.
+- Netflix history file (2026-12-08, `crImport.netflix.fromFile`, `crImport.netflix.fromPage`, `crImport.netflix.fileHelp`, `crImport.netflix.chooseFile`, `crImport.netflix.wrongFile`, `crImport.netflix.unlinked_*`): Netflix's « Download all » button is **Загрузить всё** (Netflix Help Center, help.netflix.com/ru/node/101917, checked 2026-12-08); options « Из файла » / « Прочитать страницу », the second quoted as is in `crImport.netflix.unlinked_*`; file name NetflixViewingHistory.csv untranslated. The unlinked titles may not be anime: « название », like `crImport.netflix.noAnime_*`.
 - Both names re-checked against help.netflix.com/ru/node/101917 on 2026-10-14 (button « Показать еще », section « История просмотра »).
 
 ## Development builds only

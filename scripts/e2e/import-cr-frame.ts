@@ -248,6 +248,8 @@ function netflixScript(op: unknown, movieId: unknown): unknown {
 
 /** Filtre « anime » simulé : Ranma ½, One Piece et le film liés à Netflix ; le reste n'est pas un anime */
 const NETFLIX_LINKS: Record<string, string[]> = { 'Ranma ½': ['81301833'], 'One Piece': ['80107103'], 'Le Voyage de Chihiro': ['60023642'] };
+/** Titre seul : une fiche AniList porte ce titre, sans lien Netflix (« Depuis le fichier » : compté, jamais lu) */
+const NETFLIX_TITLE_ONLY: readonly string[] = ['Alice in Borderland'];
 
 /** Port vers le script de contenu simulé : progression puis historique (ou erreur) */
 function fakePort(name: string): chrome.runtime.Port {
@@ -328,7 +330,7 @@ installChromeMock({
       titleBatches++;
       if (historyMode === 'hold' && titleBatches > 4) return new Promise(() => undefined);
       const titles = isRecord(payload) && Array.isArray(payload.titles) ? payload.titles.filter((title): title is string => typeof title === 'string') : [];
-      return { ok: true, data: titles.map((title) => ({ title, showIds: NETFLIX_LINKS[title] ?? [], titleMatch: false })) };
+      return { ok: true, data: titles.map((title) => ({ title, showIds: NETFLIX_LINKS[title] ?? [], titleMatch: NETFLIX_TITLE_ONLY.includes(title), titleEntries: [] })) };
     },
     CR_IMPORT_APPLY: (payload) => {
       const ids = isRecord(payload) && Array.isArray(payload.ids) ? payload.ids.filter((id): id is string => typeof id === 'string') : [];
