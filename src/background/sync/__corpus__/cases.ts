@@ -992,6 +992,16 @@ export const CASES: readonly CorpusCase[] = [
     expected: low(178788, 1),
   },
   {
+    id: 'pv-infinity-castle-movie-fr-page',
+    kind: 'series',
+    note: 'Page de détail du même film (avant la lecture), profil français : même recherche raccourcie que la lecture.',
+    anilist: 'demon-slayer',
+    page: seriesPage({ platform: 'prime', seriesId: '0PRIMEINFINITYCASTLE000000', seriesSlug: null, seriesTitle: 'Demon Slayer: Kimetsu no Yaiba La Forteresse infinie I', seasonNumber: null, seasonTitle: null, seasonEpisodeCount: null, primeAnime: 'anime' }),
+    signals: { format: 'movie', seasons: [{ seq: 1, year: 2025 }], source: 'relevé 2026-12-03 (fixture infinityCastleDetail) : titleType « movie », releaseYear 2025' },
+    searches: ['Demon Slayer: Kimetsu no Yaiba La Forteresse infinie I', 'Demon Slayer: Kimetsu no Yaiba La Forteresse infinie'],
+    expected: low(178788),
+  },
+  {
     id: 'pv-bumpkin-s1e3',
     kind: 'episode',
     note: 'From Old Country Bumpkin to Master Swordsman S1E3 : pas de genre av_genre_anime, piste 日本語 → animation-ja (relevé 2026-10-14).',

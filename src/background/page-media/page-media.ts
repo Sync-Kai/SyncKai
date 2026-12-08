@@ -214,7 +214,9 @@ async function resolveSeriesPage(page: PageMediaInfo, manual: number | null): Pr
     log.info('Page de série déjà ignorée (verdict mémorisé) :', page.seriesTitle);
     return IGNORED;
   }
-  const query = { platform: page.platform, seriesId: page.seriesId, seriesSlug: page.seriesSlug, animeTitle: page.seriesTitle, seasonTitle: page.seasonTitle, platformSeasons: page.platformSeasons };
+  // Signaux de la page : film introuvable sous son titre localisé, titre raccourci comme à la lecture (candidates.ts)
+  const signals = pageSignals(page);
+  const query = { platform: page.platform, seriesId: page.seriesId, seriesSlug: page.seriesSlug, animeTitle: page.seriesTitle, seasonTitle: page.seasonTitle, platformSeasons: page.platformSeasons, ...(signals !== undefined ? { signals } : {}) };
   const found = await findSeriesSeasons(query);
   // Lien AniList vers la page elle-même (entité Disney+, GTI compact Prime Video) : même règle que la synchro (audit 1-D4)
   const ownLink = found.others.some((media) => media.externalLinkUrls.some((url) => policy.isOwnLink(url, query)));
