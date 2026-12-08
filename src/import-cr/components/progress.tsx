@@ -90,7 +90,15 @@ export function ReadingCard({ step, platform, onStop, onSideBySide }: { step: Re
                 <span class="flex shrink-0 pt-0.5">
                   <Icon name="spinner" class={`size-3.5 text-lavender ${SPIN}`} strokeWidth="2.6" />
                 </span>
-                <span class="min-w-0 break-words">{phase.text}</span>
+                <span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <span class="min-w-0 break-words">{phase.text}</span>
+                  {/* Temps restant : recalculé à chaque progression reçue (pas de minuterie) */}
+                  {phase.eta && (
+                    <span class="font-normal text-muted" data-eta="">
+                      {phase.eta}
+                    </span>
+                  )}
+                </span>
               </span>
               {phase.progress && <ProgressBar progress={phase.progress} label={t('crImport.read.progressAria')} class="ml-5.5" />}
             </li>

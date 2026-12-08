@@ -280,6 +280,7 @@
   "crImport.netflix.rows": "Netflix geçmişin yükleniyor: {rows} satır…",
   "crImport.netflix.titles": "AniList'te anime aranıyor: {done} / {total} başlık",
   "crImport.netflix.shows": "Netflix ilerlemen okunuyor: {done} / {total} seri",
+  "crImport.netflix.eta": "{duration} kaldı",
   "crImport.netflix.keepTab": "Netflix sekmesini izleme geçmişi sayfasında açık ve görünür tut, iki pencere yan yana: Okuma birkaç dakika sürebilir.",
   "crImport.netflix.hidden": "Netflix arka planda: Okuma yavaşladı.",
   "crImport.netflix.sideBySide": "Yan yana göster",

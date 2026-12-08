@@ -258,6 +258,7 @@
   "crImport.netflix.rows": "Netflix 시청 기록 불러오는 중: {rows}건…",
   "crImport.netflix.titles": "AniList에서 애니 찾는 중: 제목 {done} / {total}",
   "crImport.netflix.shows": "Netflix 진행도 읽는 중: 작품 {done} / {total}",
+  "crImport.netflix.eta": "{duration} 남음",
   "crImport.netflix.keepTab": "Netflix 탭을 시청 기록 페이지에 열어 두고, 두 창을 나란히 놓아 보이게 해 두세요. 읽는 데 몇 분 걸릴 수 있어요.",
   "crImport.netflix.hidden": "Netflix가 백그라운드에 있어 읽기가 느려졌어요.",
   "crImport.netflix.sideBySide": "나란히 보기",

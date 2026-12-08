@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import type { CrImportJob, CrImportPlan } from '../shared/cr-import';
 import type { ReadProgress } from './sources/source';
-import type { PageState, PlatformTab, ReadStep, Step } from './state';
+import type { PageState, PhasePace, PlatformTab, ReadStep, Step } from './state';
 
 // Règles d'affichage de la page d'import, sans DOM (testées) : écran montré selon l'état relu (tâche, aperçu, étape),
 // étape de l'indicateur, état de chaque plateforme (tuiles, barre d'action), textes de lecture et d'analyse.
@@ -70,13 +70,37 @@ export function platformStatus(tab: PlatformTab, opening: boolean): PlatformStat
   return opening ? { kind: 'waiting' } : { kind: 'none' };
 }
 
-/** Lecture en cours d'après la progression reçue ; Netflix garde les lignes chargées et les titres filtrés */
-export function readStep(previous: Step, progress: ReadProgress, tabId: number): ReadingStep {
+/**
+ * Lecture en cours d'après la progression reçue (à l'heure `now`) ; Netflix garde les lignes chargées, les titres filtrés et
+ * le rythme de la phase : même phase → rythme continué (second tour du filtre du fichier compris), sinon mesure reprise
+ */
+export function readStep(previous: Step, progress: ReadProgress, tabId: number, now: number): ReadingStep {
   if (progress.kind === 'reading') return { ...progress, tabId };
   const before = previous.kind === 'netflix' ? previous : null;
   const rows = progress.phase === 'rows' ? progress.done : (before?.rows ?? 0);
   const titles = progress.phase === 'titles' ? progress.total : (before?.titles ?? 0);
-  return { ...progress, rows, titles, tabId };
+  const pace: PhasePace =
+    before?.pace && before.phase === progress.phase
+      ? { ...before.pace, updates: before.pace.updates + (progress.done > before.done ? 1 : 0), at: now }
+      : { startAt: now, startDone: progress.done, updates: 0, at: now };
+  return { ...progress, rows, titles, pace, tabId };
+}
+
+/** Progressions à attendre depuis le début de la phase avant d'estimer (titres : après le second paquet) */
+const ETA_MIN_UPDATES = 2;
+
+/** Temps restant estimé (ms) au rythme mesuré depuis le début de la phase ; null : trop tôt, ou tout est lu */
+export function remainingMs(pace: PhasePace, done: number, total: number): number | null {
+  if (done >= total || pace.updates < ETA_MIN_UPDATES || done <= pace.startDone) return null;
+  return ((total - done) * (pace.at - pace.startAt)) / (done - pace.startDone);
+}
+
+const MINUTE_MS = 60_000;
+
+/** Temps restant affiché : « < 1 min », sinon « ≈ N min » (minutes entières arrondies au-dessus), unités des comptes à rebours */
+export function formatEta(ms: number): string {
+  const duration = ms < MINUTE_MS ? t('time.countdown.minutes', { count: '< 1' }) : t('watching.remaining.short', { duration: t('time.countdown.minutes', { count: Math.ceil(ms / MINUTE_MS) }) });
+  return t('crImport.netflix.eta', { duration });
 }
 
 export interface Progress {
@@ -96,6 +120,8 @@ export interface NetflixPhase {
   state: 'done' | 'current' | 'pending';
   text: string;
   progress: Progress | null;
+  /** Temps restant estimé (titres et séries en cours seulement) */
+  eta: string | null;
 }
 
 const PHASES = ['rows', 'titles', 'shows'] as const;
@@ -106,15 +132,17 @@ export function netflixPhases(step: Extract<ReadStep, { kind: 'netflix' }>): Net
   return PHASES.map((id, index): NetflixPhase => {
     const state = index < current ? 'done' : index === current ? 'current' : 'pending';
     const progress = state === 'current' && id !== 'rows' ? { done: step.done, total: step.total } : null;
+    const remaining = progress && step.pace ? remainingMs(step.pace, step.done, step.total) : null;
+    const eta = remaining === null ? null : formatEta(remaining);
     switch (id) {
       case 'rows':
-        if (state === 'done') return { id, state, text: t('crImport.netflix.rowsDone', { rows: step.rows }), progress };
-        return { id, state, text: step.done > 0 ? t('crImport.netflix.rows', { rows: step.done }) : t('crImport.read.starting', { platform: 'Netflix' }), progress };
+        if (state === 'done') return { id, state, text: t('crImport.netflix.rowsDone', { rows: step.rows }), progress, eta };
+        return { id, state, text: step.done > 0 ? t('crImport.netflix.rows', { rows: step.done }) : t('crImport.read.starting', { platform: 'Netflix' }), progress, eta };
       case 'titles':
-        if (state === 'done') return { id, state, text: t('crImport.netflix.titles', { done: step.titles, total: step.titles }), progress };
-        return { id, state, text: state === 'current' ? t('crImport.netflix.titles', { done: step.done, total: step.total }) : t('crImport.netflix.titlesNext'), progress };
+        if (state === 'done') return { id, state, text: t('crImport.netflix.titles', { done: step.titles, total: step.titles }), progress, eta };
+        return { id, state, text: state === 'current' ? t('crImport.netflix.titles', { done: step.done, total: step.total }) : t('crImport.netflix.titlesNext'), progress, eta };
       case 'shows':
-        return { id, state, text: state === 'current' ? t('crImport.netflix.shows', { done: step.done, total: step.total }) : t('crImport.netflix.showsNext'), progress };
+        return { id, state, text: state === 'current' ? t('crImport.netflix.shows', { done: step.done, total: step.total }) : t('crImport.netflix.showsNext'), progress, eta };
     }
   });
 }

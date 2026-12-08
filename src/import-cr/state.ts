@@ -21,8 +21,19 @@ export interface StepAlert {
   reloadTabId: number | null;
 }
 
-/** Lecture en cours : progression de la source (voir sources/source.ts) ; Netflix garde les lignes et titres déjà lus */
-export type ReadStep = Extract<ReadProgress, { kind: 'reading' }> | (Extract<ReadProgress, { kind: 'netflix' }> & { rows: number; titles: number });
+/**
+ * Rythme mesuré de la phase Netflix en cours (temps restant) : heure et `done` au début de la phase, progressions de `done`
+ * reçues depuis, heure de la dernière progression
+ */
+export interface PhasePace {
+  startAt: number;
+  startDone: number;
+  updates: number;
+  at: number;
+}
+
+/** Lecture en cours : progression de la source (voir sources/source.ts) ; Netflix garde les lignes et titres déjà lus, et le rythme de la phase */
+export type ReadStep = Extract<ReadProgress, { kind: 'reading' }> | (Extract<ReadProgress, { kind: 'netflix' }> & { rows: number; titles: number; pace?: PhasePace });
 
 export type Step =
   /** Choix de la plateforme ; `opening` : onglet de la plateforme choisie ouvert, en attente */

@@ -302,6 +302,7 @@
   "crImport.netflix.rows": "Se încarcă istoricul Netflix — rânduri: {rows}…",
   "crImport.netflix.titles": "Se caută anime pe AniList — titluri: {done} / {total}",
   "crImport.netflix.shows": "Se citește progresul tău Netflix — serii: {done} / {total}",
+  "crImport.netflix.eta": "încă {duration}",
   "crImport.netflix.keepTab": "Ține fila Netflix deschisă și vizibilă pe pagina cu istoricul de vizionare, cu cele două ferestre alăturate: citirea poate dura câteva minute.",
   "crImport.netflix.hidden": "Netflix e în fundal: citirea e încetinită.",
   "crImport.netflix.sideBySide": "Afișează alăturat",

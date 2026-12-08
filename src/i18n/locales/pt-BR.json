@@ -280,6 +280,7 @@
   "crImport.netflix.rows": "Carregando seu histórico da Netflix (linhas: {rows})…",
   "crImport.netflix.titles": "Procurando animes no AniList: {done} / {total} títulos",
   "crImport.netflix.shows": "Lendo seu progresso na Netflix: {done} / {total} animes",
+  "crImport.netflix.eta": "faltam {duration}",
   "crImport.netflix.keepTab": "Mantenha a aba da Netflix aberta e visível na página de histórico, com as duas janelas lado a lado: a leitura pode levar alguns minutos.",
   "crImport.netflix.hidden": "A Netflix está em segundo plano: a leitura fica mais lenta.",
   "crImport.netflix.sideBySide": "Mostrar lado a lado",

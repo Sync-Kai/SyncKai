@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { startAnalyzeJob, startApplyJob, type CrImportJob, type CrImportPlan } from '../shared/cr-import';
 import { reduceJob } from '../shared/job';
 import { connectStep, type PlatformTab } from './state';
-import { analyzeEnd, currentStep, importScreen, jobProgress, netflixPhases, platformStatus, readingStatus, readStep, type ReadingStep } from './view';
+import { analyzeEnd, currentStep, formatEta, importScreen, jobProgress, netflixPhases, platformStatus, readingStatus, readStep, remainingMs, type ReadingStep } from './view';
 
 // Page d'import : écran affiché, étape de l'indicateur, état de chaque plateforme, textes de lecture et d'analyse.
 
@@ -99,15 +99,15 @@ describe('page d’import : lecture de l’historique', () => {
 
   it('Netflix en trois temps : lignes, titres sur AniList, progression des séries gardées', () => {
     expect(netflixPhases(netflix())).toEqual([
-      { id: 'rows', state: 'current', text: t('crImport.read.starting', { platform: 'Netflix' }), progress: null },
-      { id: 'titles', state: 'pending', text: t('crImport.netflix.titlesNext'), progress: null },
-      { id: 'shows', state: 'pending', text: t('crImport.netflix.showsNext'), progress: null },
+      { id: 'rows', state: 'current', text: t('crImport.read.starting', { platform: 'Netflix' }), progress: null, eta: null },
+      { id: 'titles', state: 'pending', text: t('crImport.netflix.titlesNext'), progress: null, eta: null },
+      { id: 'shows', state: 'pending', text: t('crImport.netflix.showsNext'), progress: null, eta: null },
     ]);
-    expect(netflixPhases(netflix({ done: 214, rows: 214 }))[0]).toEqual({ id: 'rows', state: 'current', text: t('crImport.netflix.rows', { rows: 214 }), progress: null });
+    expect(netflixPhases(netflix({ done: 214, rows: 214 }))[0]).toEqual({ id: 'rows', state: 'current', text: t('crImport.netflix.rows', { rows: 214 }), progress: null, eta: null });
     expect(netflixPhases(netflix({ phase: 'titles', done: 40, total: 96, rows: 214, titles: 96 }))).toEqual([
-      { id: 'rows', state: 'done', text: t('crImport.netflix.rowsDone', { rows: 214 }), progress: null },
-      { id: 'titles', state: 'current', text: t('crImport.netflix.titles', { done: 40, total: 96 }), progress: { done: 40, total: 96 } },
-      { id: 'shows', state: 'pending', text: t('crImport.netflix.showsNext'), progress: null },
+      { id: 'rows', state: 'done', text: t('crImport.netflix.rowsDone', { rows: 214 }), progress: null, eta: null },
+      { id: 'titles', state: 'current', text: t('crImport.netflix.titles', { done: 40, total: 96 }), progress: { done: 40, total: 96 }, eta: null },
+      { id: 'shows', state: 'pending', text: t('crImport.netflix.showsNext'), progress: null, eta: null },
     ]);
     expect(netflixPhases(netflix({ phase: 'shows', done: 3, total: 5, rows: 214, titles: 96 })).map((phase) => [phase.id, phase.state])).toEqual([
       ['rows', 'done'],
@@ -119,17 +119,17 @@ describe('page d’import : lecture de l’historique', () => {
   });
 
   it('progression Netflix : lignes chargées et titres filtrés gardés pour les étapes suivantes', () => {
-    let step = readStep(connectStep(), { kind: 'netflix', phase: 'rows', done: 0, total: 0 }, 9);
-    expect(step).toEqual({ kind: 'netflix', phase: 'rows', done: 0, total: 0, rows: 0, titles: 0, tabId: 9 });
-    step = readStep(step, { kind: 'netflix', phase: 'rows', done: 45, total: 0 }, 9);
-    step = readStep(step, { kind: 'netflix', phase: 'titles', done: 0, total: 41 }, 9);
-    expect(step).toEqual({ kind: 'netflix', phase: 'titles', done: 0, total: 41, rows: 45, titles: 41, tabId: 9 });
-    expect(readStep(step, { kind: 'netflix', phase: 'shows', done: 1, total: 3 }, 9)).toMatchObject({ phase: 'shows', rows: 45, titles: 41 });
+    let step = readStep(connectStep(), { kind: 'netflix', phase: 'rows', done: 0, total: 0 }, 9, 0);
+    expect(step).toMatchObject({ kind: 'netflix', phase: 'rows', done: 0, total: 0, rows: 0, titles: 0, tabId: 9 });
+    step = readStep(step, { kind: 'netflix', phase: 'rows', done: 45, total: 0 }, 9, 0);
+    step = readStep(step, { kind: 'netflix', phase: 'titles', done: 0, total: 41 }, 9, 0);
+    expect(step).toMatchObject({ kind: 'netflix', phase: 'titles', done: 0, total: 41, rows: 45, titles: 41, tabId: 9 });
+    expect(readStep(step, { kind: 'netflix', phase: 'shows', done: 1, total: 3 }, 9, 0)).toMatchObject({ phase: 'shows', rows: 45, titles: 41 });
     // Onglet Netflix en arrière-plan pendant les lignes : relayé à l'écran (avertissement), effacé une fois visible
-    expect(readStep(connectStep(), { kind: 'netflix', phase: 'rows', done: 60, total: 0, hidden: true }, 9)).toMatchObject({ hidden: true, rows: 60 });
-    expect(readStep(step, { kind: 'netflix', phase: 'rows', done: 66, total: 0, hidden: false }, 9)).toMatchObject({ hidden: false, rows: 66 });
+    expect(readStep(connectStep(), { kind: 'netflix', phase: 'rows', done: 60, total: 0, hidden: true }, 9, 0)).toMatchObject({ hidden: true, rows: 60 });
+    expect(readStep(step, { kind: 'netflix', phase: 'rows', done: 66, total: 0, hidden: false }, 9, 0)).toMatchObject({ hidden: false, rows: 66 });
     // Crunchyroll / ADN : progression telle quelle
-    expect(readStep(connectStep(), { kind: 'reading', pages: 1, items: 100, lookups: 0, lookupsTotal: 0 }, 7)).toEqual({ kind: 'reading', pages: 1, items: 100, lookups: 0, lookupsTotal: 0, tabId: 7 });
+    expect(readStep(connectStep(), { kind: 'reading', pages: 1, items: 100, lookups: 0, lookupsTotal: 0 }, 7, 0)).toEqual({ kind: 'reading', pages: 1, items: 100, lookups: 0, lookupsTotal: 0, tabId: 7 });
   });
 });
 
@@ -150,5 +150,53 @@ describe('page d’import : tâche de fond (analyse, import)', () => {
   it('bilan d’une analyse sans aperçu : interrompue (erreur, raison) ou arrêtée (attention)', () => {
     expect(analyzeEnd(analyze({ status: 'stopped', message: 'Session AniList expirée.' }))).toEqual({ tone: 'error', text: t('crImport.analyze.stopped', { message: 'Session AniList expirée.' }) });
     expect(analyzeEnd(analyze({ status: 'cancelled' }))).toEqual({ tone: 'warn', text: t('crImport.analyze.cancelled') });
+  });
+
+  // Temps restant : rythme mesuré depuis le début de la phase (titres : paquets de 10 au rythme du quota AniList, ~30 s)
+  const netflixRead = (events: [phase: 'rows' | 'titles' | 'shows', done: number, total: number, at: number][]): Extract<ReadingStep, { kind: 'netflix' }> => {
+    let step = readStep(connectStep(), { kind: 'netflix', phase: 'rows', done: 0, total: 0 }, 9, 0);
+    for (const [phase, done, total, at] of events) step = readStep(step, { kind: 'netflix', phase, done, total }, 9, at);
+    if (step.kind !== 'netflix') throw new Error('netflix attendu');
+    return step;
+  };
+  const eta = (step: Extract<ReadingStep, { kind: 'netflix' }>): number | null => (step.pace ? remainingMs(step.pace, step.done, step.total) : null);
+
+  it('temps restant : rien avant deux progressions depuis le début de la phase, puis le rythme mesuré', () => {
+    expect(eta(netflixRead([['titles', 0, 100, 1_000]]))).toBeNull();
+    // Premier paquet seul : pas encore de chiffre (évite une première estimation farfelue)
+    expect(eta(netflixRead([['titles', 0, 100, 1_000], ['titles', 10, 100, 31_000]]))).toBeNull();
+    // Deux paquets de 10 en 60 s : 80 titres restants → 240 s
+    expect(eta(netflixRead([['titles', 0, 100, 1_000], ['titles', 10, 100, 31_000], ['titles', 20, 100, 61_000]]))).toBe(240_000);
+    // Séries : une toutes les ~0,7 s
+    expect(eta(netflixRead([['titles', 0, 10, 0], ['shows', 0, 50, 10_000], ['shows', 1, 50, 10_700], ['shows', 2, 50, 11_400]]))).toBeCloseTo(33_600);
+  });
+
+  it('temps restant : aucun une fois tout lu, ni sans progression depuis le début de la phase', () => {
+    expect(eta(netflixRead([['titles', 0, 20, 0], ['titles', 10, 20, 30_000], ['titles', 20, 20, 60_000]]))).toBeNull();
+    expect(remainingMs({ startAt: 0, startDone: 30, updates: 3, at: 90_000 }, 30, 100)).toBeNull();
+  });
+
+  it('temps restant : le second tour du filtre (fichier) continue la même phase, total agrandi', () => {
+    // Tour 1 : 40 titres en 120 s ; tour 2 : total porté à 60, `done` inchangé → 20 titres au même rythme
+    const round2 = netflixRead([['titles', 0, 40, 0], ['titles', 10, 40, 30_000], ['titles', 20, 40, 60_000], ['titles', 30, 40, 90_000], ['titles', 40, 40, 120_000], ['titles', 40, 60, 121_000]]);
+    expect(eta(round2)).toBeCloseTo(60_500);
+    expect(round2.pace).toMatchObject({ startAt: 0, startDone: 0 });
+  });
+
+  it('temps restant affiché : « < 1 min », sinon minutes entières arrondies au-dessus', () => {
+    const lessThanMinute = t('time.countdown.minutes', { count: '< 1' });
+    expect(formatEta(45_000)).toBe(t('crImport.netflix.eta', { duration: lessThanMinute }));
+    expect(formatEta(60_000)).toBe(t('crImport.netflix.eta', { duration: t('watching.remaining.short', { duration: t('time.countdown.minutes', { count: 1 }) }) }));
+    expect(formatEta(241_000)).toBe(t('crImport.netflix.eta', { duration: t('watching.remaining.short', { duration: t('time.countdown.minutes', { count: 5 }) }) }));
+    expect(formatEta(241_000)).toBe('≈ 5 min left');
+  });
+
+  it('phases Netflix : temps restant sur les titres et les séries seulement', () => {
+    const titles = netflixRead([['rows', 214, 0, 0], ['titles', 0, 100, 1_000], ['titles', 10, 100, 31_000], ['titles', 20, 100, 61_000]]);
+    expect(netflixPhases(titles).map((phase) => phase.eta)).toEqual([null, formatEta(240_000), null]);
+    const shows = netflixRead([['titles', 0, 10, 0], ['shows', 0, 50, 10_000], ['shows', 1, 50, 10_700], ['shows', 2, 50, 11_400]]);
+    expect(netflixPhases(shows).map((phase) => phase.eta)).toEqual([null, null, formatEta(33_600)]);
+    // Lignes : total inconnu, jamais d'estimation
+    expect(netflixPhases(netflixRead([['rows', 10, 0, 1_000], ['rows', 20, 0, 2_000], ['rows', 30, 0, 3_000]])).map((phase) => phase.eta)).toEqual([null, null, null]);
   });
 });

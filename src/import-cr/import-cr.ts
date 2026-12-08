@@ -166,7 +166,7 @@ function startReading(tabId: number, reader?: Pick<HistorySource, 'read'>): void
   const source = SOURCES[state.platform];
   state.error = null;
   state.notice = null;
-  state.step = readStep(state.step, source.initialProgress, tabId);
+  state.step = readStep(state.step, source.initialProgress, tabId, Date.now());
   draw();
   const current = (): boolean => reading === controller && !controller.signal.aborted;
   void (reader ?? source)
@@ -174,7 +174,7 @@ function startReading(tabId: number, reader?: Pick<HistorySource, 'read'>): void
       signal: controller.signal,
       progress: (progress) => {
         if (!current()) return;
-        state.step = readStep(state.step, progress, tabId);
+        state.step = readStep(state.step, progress, tabId, Date.now());
         draw();
       },
     })

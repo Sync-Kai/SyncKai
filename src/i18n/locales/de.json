@@ -280,6 +280,7 @@
   "crImport.netflix.rows": "Netflix-Verlauf wird geladen: {rows} Zeilen…",
   "crImport.netflix.titles": "Animes werden auf AniList gesucht: {done} / {total} Titel",
   "crImport.netflix.shows": "Dein Netflix-Fortschritt wird gelesen: {done} / {total} Serien",
+  "crImport.netflix.eta": "noch {duration}",
   "crImport.netflix.keepTab": "Lass den Netflix-Tab offen und sichtbar auf deiner Verlaufsseite, beide Fenster nebeneinander: Das Lesen kann einige Minuten dauern.",
   "crImport.netflix.hidden": "Netflix ist im Hintergrund: Das Lesen ist verlangsamt.",
   "crImport.netflix.sideBySide": "Nebeneinander anzeigen",

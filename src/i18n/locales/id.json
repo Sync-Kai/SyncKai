@@ -258,6 +258,7 @@
   "crImport.netflix.rows": "Memuat riwayat Netflix: {rows} baris…",
   "crImport.netflix.titles": "Mencari anime di AniList: {done} / {total} judul",
   "crImport.netflix.shows": "Membaca progresmu di Netflix: {done} / {total} anime",
+  "crImport.netflix.eta": "sisa {duration}",
   "crImport.netflix.keepTab": "Biarkan tab Netflix tetap terbuka dan terlihat di halaman riwayat tontonan, kedua jendela berdampingan: pembacaan bisa memakan waktu beberapa menit.",
   "crImport.netflix.hidden": "Netflix ada di latar belakang: pembacaan jadi lambat.",
   "crImport.netflix.sideBySide": "Tampilkan berdampingan",
