@@ -281,6 +281,7 @@
   "crImport.netflix.titles": "Buscando animes en AniList (títulos: {done} / {total})",
   "crImport.netflix.shows": "Leyendo tu progreso en Netflix (series: {done} / {total})",
   "crImport.netflix.eta": "quedan {duration}",
+  "crImport.netflix.rateNote": "AniList limita la cantidad de búsquedas por minuto: un historial largo puede tardar varios minutos.",
   "crImport.netflix.keepTab": "Mantén la pestaña de Netflix abierta y visible en la página del historial de reproducción, con las dos ventanas lado a lado: la lectura puede tardar unos minutos.",
   "crImport.netflix.hidden": "Netflix está en segundo plano: la lectura va más lenta.",
   "crImport.netflix.sideBySide": "Mostrar lado a lado",

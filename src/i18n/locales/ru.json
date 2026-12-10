@@ -325,6 +325,7 @@
   "crImport.netflix.titles": "Поиск аниме на AniList: названия {done} / {total}",
   "crImport.netflix.shows": "Чтение прогресса Netflix: аниме {done} / {total}",
   "crImport.netflix.eta": "осталось {duration}",
+  "crImport.netflix.rateNote": "AniList ограничивает число поисковых запросов в минуту: обработка длинной истории может занять несколько минут.",
   "crImport.netflix.keepTab": "Не закрывай вкладку Netflix со страницей истории просмотров и держи её на виду, оба окна рядом: чтение может занять несколько минут.",
   "crImport.netflix.hidden": "Netflix в фоне: чтение замедлено.",
   "crImport.netflix.sideBySide": "Показать рядом",

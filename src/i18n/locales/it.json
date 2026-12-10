@@ -281,6 +281,7 @@
   "crImport.netflix.titles": "Ricerca degli anime su AniList: titoli {done} / {total}",
   "crImport.netflix.shows": "Lettura del tuo progresso su Netflix: {done} / {total} serie",
   "crImport.netflix.eta": "mancano {duration}",
+  "crImport.netflix.rateNote": "AniList limita il numero di ricerche al minuto: una cronologia lunga può richiedere diversi minuti.",
   "crImport.netflix.keepTab": "Tieni la scheda Netflix aperta e visibile sulla pagina della cronologia, con le due finestre affiancate: la lettura può richiedere qualche minuto.",
   "crImport.netflix.hidden": "Netflix è in background: la lettura è rallentata.",
   "crImport.netflix.sideBySide": "Affianca le finestre",

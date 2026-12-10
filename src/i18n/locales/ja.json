@@ -259,6 +259,7 @@
   "crImport.netflix.titles": "AniListでアニメを検索中：{done} / {total}タイトル",
   "crImport.netflix.shows": "Netflixの視聴進捗を読み取り中：{done} / {total}作品",
   "crImport.netflix.eta": "残り{duration}",
+  "crImport.netflix.rateNote": "AniListでは1分あたりの検索回数が制限されています。視聴履歴が長いと数分かかることがあります。",
   "crImport.netflix.keepTab": "Netflixのタブで視聴履歴ページを開いたまま、2つのウィンドウを並べて表示しておいてください。読み取りには数分かかることがあります。",
   "crImport.netflix.hidden": "Netflixがバックグラウンドにあるため、読み取りが遅くなっています。",
   "crImport.netflix.sideBySide": "並べて表示",

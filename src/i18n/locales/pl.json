@@ -325,6 +325,7 @@
   "crImport.netflix.titles": "Szukanie anime na AniList, tytuły: {done} / {total}",
   "crImport.netflix.shows": "Odczytywanie Twojego postępu na Netflix, serie: {done} / {total}",
   "crImport.netflix.eta": "zostało {duration}",
+  "crImport.netflix.rateNote": "AniList ogranicza liczbę wyszukiwań na minutę: przetwarzanie długiej historii może potrwać kilka minut.",
   "crImport.netflix.keepTab": "Zostaw kartę Netflix otwartą i widoczną na stronie historii oglądania, oba okna obok siebie: odczytywanie może potrwać kilka minut.",
   "crImport.netflix.hidden": "Netflix jest w tle: odczytywanie jest spowolnione.",
   "crImport.netflix.sideBySide": "Pokaż obok siebie",

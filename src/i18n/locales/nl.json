@@ -281,6 +281,7 @@
   "crImport.netflix.titles": "Anime zoeken op AniList: titel {done} / {total}",
   "crImport.netflix.shows": "Je Netflix-voortgang lezen: serie {done} / {total}",
   "crImport.netflix.eta": "nog {duration}",
+  "crImport.netflix.rateNote": "AniList beperkt het aantal zoekopdrachten per minuut: een lange kijkgeschiedenis kan enkele minuten duren.",
   "crImport.netflix.keepTab": "Houd het Netflix-tabblad open en zichtbaar op de pagina met je kijkgeschiedenis, beide vensters naast elkaar: het lezen kan een paar minuten duren.",
   "crImport.netflix.hidden": "Netflix staat op de achtergrond: het lezen gaat trager.",
   "crImport.netflix.sideBySide": "Naast elkaar tonen",

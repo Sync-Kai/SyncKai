@@ -281,6 +281,7 @@
   "crImport.netflix.titles": "Söker anime på AniList: titel {done} / {total}",
   "crImport.netflix.shows": "Läser dina framsteg på Netflix: serie {done} / {total}",
   "crImport.netflix.eta": "{duration} kvar",
+  "crImport.netflix.rateNote": "AniList begränsar antalet sökningar per minut: en lång historik kan ta flera minuter.",
   "crImport.netflix.keepTab": "Håll Netflix-fliken öppen och synlig på sidan med din visningshistorik, med båda fönstren sida vid sida: läsningen kan ta några minuter.",
   "crImport.netflix.hidden": "Netflix ligger i bakgrunden: läsningen går långsammare.",
   "crImport.netflix.sideBySide": "Visa sida vid sida",

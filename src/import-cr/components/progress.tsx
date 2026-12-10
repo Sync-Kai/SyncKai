@@ -38,9 +38,9 @@ export function ProgressBar({ progress, label, class: extra = '' }: { progress: 
 }
 
 /** Ligne d'information sous une carte (onglet à garder ouvert, rien n'est encore écrit) */
-function Hint({ icon, text }: { icon: IconName; text: string }) {
+function Hint({ icon, text, ...data }: { icon: IconName; text: string } & Record<`data-${string}`, string>) {
   return (
-    <p class="m-0 flex items-start gap-2 text-secondary text-muted">
+    <p class="m-0 flex items-start gap-2 text-secondary text-muted" {...data}>
       <span class="flex shrink-0 pt-0.5">
         <Icon name={icon} class="size-3.5" strokeWidth="2.2" />
       </span>
@@ -118,6 +118,8 @@ export function ReadingCard({ step, platform, onStop, onSideBySide }: { step: Re
       )}
       {/* Fichier choisi : l'onglet Netflix sert seulement aux points de lecture, sans clic ni fenêtres côte à côte */}
       <Hint icon="window" text={step.file === true ? t('crImport.read.keepTab', platformParams(platform)) : t('crImport.netflix.keepTab')} />
+      {/* Recherches AniList limitées par minute (mode dégradé : ≈ 20 titres/min pour l'import) : annoncé dès le début, la lecture peut durer plusieurs minutes */}
+      <Hint icon="hourglass" text={t('crImport.netflix.rateNote')} data-rate-note="" />
     </section>
   );
 }

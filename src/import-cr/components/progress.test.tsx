@@ -45,3 +45,24 @@ describe('lecture Netflix : onglet en arrière-plan', () => {
     }
   });
 });
+
+// Limite AniList par minute (mode dégradé : ≈ 20 recherches/min pour l'import, 208 titres en ≈ 11 min, relevé du 2026-12-10)
+describe('lecture Netflix : note sur la limite AniList', () => {
+  const note = (): HTMLElement | null => container.querySelector('[data-rate-note]');
+
+  it('dès le début de la lecture Netflix, à chaque phase (page ou fichier) : note affichée', async () => {
+    for (const file of [false, true]) {
+      for (const step of [netflix({ file }), netflix({ phase: 'titles', done: 20, total: 208, file }), netflix({ phase: 'shows', done: 3, total: 14, file })]) {
+        await show(step);
+        expect(note()?.textContent).toBe(t('crImport.netflix.rateNote'));
+      }
+    }
+  });
+
+  it('lecture Crunchyroll : pas de note', async () => {
+    const step: ReadingStep = { kind: 'reading', pages: 1, items: 100, lookups: 0, lookupsTotal: 0, tabId: 7 };
+    await act(() => render(<ReadingCard step={step} platform="crunchyroll" onStop={vi.fn()} onSideBySide={vi.fn()} />, container));
+    expect(container.querySelector('[data-reading="crunchyroll"]')).not.toBeNull();
+    expect(note()).toBeNull();
+  });
+});

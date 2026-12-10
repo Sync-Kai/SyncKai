@@ -303,6 +303,7 @@
   "crImport.netflix.titles": "Hledám anime na AniListu: tituly {done} / {total}",
   "crImport.netflix.shows": "Čtu tvůj postup na Netflixu: seriály {done} / {total}",
   "crImport.netflix.eta": "zbývá {duration}",
+  "crImport.netflix.rateNote": "AniList omezuje počet vyhledávání za minutu: zpracování dlouhé historie může trvat několik minut.",
   "crImport.netflix.keepTab": "Nech kartu Netflixu otevřenou a viditelnou na stránce historie sledování, obě okna vedle sebe: čtení může trvat pár minut.",
   "crImport.netflix.hidden": "Netflix je na pozadí: čtení je zpomalené.",
   "crImport.netflix.sideBySide": "Zobrazit vedle sebe",

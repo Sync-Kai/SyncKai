@@ -259,6 +259,7 @@
   "crImport.netflix.titles": "正在 AniList 上查找动画：{done} / {total} 个标题",
   "crImport.netflix.shows": "正在读取你的 Netflix 观看进度：{done} / {total} 部",
   "crImport.netflix.eta": "剩余{duration}",
+  "crImport.netflix.rateNote": "AniList 限制每分钟的搜索次数：较长的观看记录可能需要几分钟。",
   "crImport.netflix.keepTab": "请让 Netflix 标签页停留在观看记录页面并保持可见，两个窗口并排：读取可能需要几分钟。",
   "crImport.netflix.hidden": "Netflix 在后台：读取变慢了。",
   "crImport.netflix.sideBySide": "并排显示",
