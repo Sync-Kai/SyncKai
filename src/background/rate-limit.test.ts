@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BACKGROUND_PER_MINUTE,
   backgroundQuota,
+  IDLE_AFTER_MS,
+  IDLE_RESERVE,
+  idleBackgroundQuota,
   INTERACTIVE_GRACE_MS,
   INTERACTIVE_RESERVE,
   MAX_BACKGROUND_PER_MINUTE,
@@ -115,22 +118,56 @@ describe('backgroundQuota (PERF-21) : quota de fond selon X-RateLimit-Limit', ()
   });
 });
 
+describe('idleBackgroundQuota : quota de fond quand rien d’interactif ne se passe', () => {
+  it('limite connue : limite − IDLE_RESERVE (30 → 28, 90 → 88), au moins 1 ; inconnue ou illisible : quota prudent (20)', () => {
+    expect(IDLE_RESERVE).toBe(2);
+    expect(idleBackgroundQuota(30)).toBe(28);
+    expect(idleBackgroundQuota(90)).toBe(88);
+    expect(idleBackgroundQuota(2)).toBe(1);
+    expect(idleBackgroundQuota(null)).toBe(BACKGROUND_PER_MINUTE);
+    expect(idleBackgroundQuota(0)).toBe(BACKGROUND_PER_MINUTE);
+  });
+});
+
+const budget = (): RequestBudget => new RequestBudget({ now: () => Date.now(), sleep });
+
+/** Démarre `count` requêtes de fond et renvoie le nombre parti après `ms` */
+async function startedWithin(b: RequestBudget, count: number, ms: number): Promise<number> {
+  let started = 0;
+  for (let i = 0; i < count; i++) void b.acquire('background').then(() => started++);
+  await vi.advanceTimersByTimeAsync(ms);
+  return started;
+}
+
+/** Requête interactive terminée, puis délai de grâce passé : le budget n'est plus au repos pendant IDLE_AFTER_MS */
+async function interactiveJustFinished(b: RequestBudget): Promise<void> {
+  (await b.acquire('interactive'))();
+  await vi.advanceTimersByTimeAsync(INTERACTIVE_GRACE_MS + 100);
+}
+
+// Coût d'une requête (mesuré le 2026-12-08, mode dégradé X-RateLimit-Limit 30) : AniList compte chaque champ de premier
+// niveau aliasé comme une requête (1 recherche → Remaining 29 ; 20 alias → 9 ; 20 alias aussitôt après → 429)
+async function costStarted(b: RequestBudget, cost: number, ms: number): Promise<boolean> {
+  let started = false;
+  void b.acquire('background', cost).then(() => (started = true));
+  await vi.advanceTimersByTimeAsync(ms);
+  return started;
+}
+
+/** Lance `count` requêtes de fond de coût `cost` et renvoie le nombre parti après `ms` */
+async function costStartedWithin(b: RequestBudget, count: number, cost: number, ms: number): Promise<number> {
+  let started = 0;
+  for (let i = 0; i < count; i++) void b.acquire('background', cost).then(() => started++);
+  await vi.advanceTimersByTimeAsync(ms);
+  return started;
+}
+
 describe('RequestBudget', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.parse('2026-10-08T16:29:00Z'));
   });
   afterEach(() => vi.useRealTimers());
-
-  const budget = (): RequestBudget => new RequestBudget({ now: () => Date.now(), sleep });
-
-  /** Démarre `count` requêtes de fond et renvoie le nombre parti après `ms` */
-  async function startedWithin(b: RequestBudget, count: number, ms: number): Promise<number> {
-    let started = 0;
-    for (let i = 0; i < count; i++) void b.acquire('background').then(() => started++);
-    await vi.advanceTimersByTimeAsync(ms);
-    return started;
-  }
 
   it('tâches de fond : au plus BACKGROUND_PER_MINUTE requêtes par minute glissante', async () => {
     const b = budget();
@@ -164,6 +201,8 @@ describe('RequestBudget', () => {
 
   it('réserve interactive annoncée par AniList (X-RateLimit-Remaining) : la tâche de fond attend la minute suivante', async () => {
     const b = budget();
+    // Pas au repos (requête interactive récente) : réserve de 10
+    await interactiveJustFinished(b);
     b.observe({ limit: 30, remaining: INTERACTIVE_RESERVE + 1 });
     expect(await startedWithin(b, 3, 100)).toBe(1);
     expect(b.backgroundWait()).toBeGreaterThan(50_000);
@@ -209,6 +248,8 @@ describe('RequestBudget', () => {
 
   it('PERF-21 : le quota de fond suit la limite annoncée, recalculé à chaque nouvelle limite (90 → 45, puis 30 → 20)', async () => {
     const b = budget();
+    // Pas au repos (requête interactive récente) : quota normal
+    await interactiveJustFinished(b);
     expect(b.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
     b.observe({ limit: 90, remaining: null });
     expect(b.backgroundPerMinute()).toBe(45);
@@ -221,8 +262,10 @@ describe('RequestBudget', () => {
     expect(b.backgroundPerMinute()).toBe(20);
     expect(b.backgroundWait()).toBeGreaterThan(50_000);
     for (let i = 0; i < 30; i++) void b.acquire('background').then(() => started++);
-    // Minute suivante : 20 départs au plus
-    await vi.advanceTimersByTimeAsync(60_000);
+    // Minute suivante : 20 départs au plus (nouvelle requête interactive juste avant : toujours pas au repos)
+    await vi.advanceTimersByTimeAsync(55_000);
+    (await b.acquire('interactive'))();
+    await vi.advanceTimersByTimeAsync(6_000);
     expect(started).toBe(45 + 20);
   });
 
@@ -230,7 +273,8 @@ describe('RequestBudget', () => {
     const b = budget();
     b.observe({ limit: 90, remaining: 80 });
     b.observe({ limit: null, remaining: 79 });
-    expect(b.backgroundPerMinute()).toBe(45);
+    // Au repos (aucune requête interactive) : limite − IDLE_RESERVE
+    expect(b.backgroundPerMinute()).toBe(88);
     b.penalize(5_000);
     expect(b.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
   });
@@ -265,17 +309,9 @@ describe('RequestBudget', () => {
     expect(await startedWithin(c, 1, 4_900)).toBe(0);
   });
 
-  // Coût d'une requête (mesuré le 2026-12-08, mode dégradé X-RateLimit-Limit 30) : AniList compte chaque champ de premier
-  // niveau aliasé comme une requête (1 recherche → Remaining 29 ; 20 alias → 9 ; 20 alias aussitôt après → 429)
-  async function costStarted(b: RequestBudget, cost: number, ms: number): Promise<boolean> {
-    let started = false;
-    void b.acquire('background', cost).then(() => (started = true));
-    await vi.advanceTimersByTimeAsync(ms);
-    return started;
-  }
-
   it('coût : 25 restantes annoncées, requête de fond de coût 20 → attend la fin de la fenêtre (25 − 20 < réserve)', async () => {
     const b = budget();
+    await interactiveJustFinished(b);
     b.observe({ limit: 30, remaining: 25 });
     expect(b.backgroundWait(Date.now(), 20)).toBeGreaterThan(50_000);
     let started = false;
@@ -339,5 +375,89 @@ describe('RequestBudget', () => {
     expect(await startedWithin(b, 1, 4_900)).toBe(0);
     await vi.advanceTimersByTimeAsync(200);
     expect(b.cooldownLeft()).toBe(0);
+  });
+});
+
+// Au repos (aucune requête interactive en cours ni terminée depuis IDLE_AFTER_MS) : le fond prend la réserve interactive,
+// sauf IDLE_RESERVE (import Netflix : 208 titres ≈ 7,5 min au lieu de ≈ 10,5 en mode dégradé, limite 30)
+describe('RequestBudget au repos', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-10-08T16:29:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('au repos, limite 30 : 7 requêtes de coût 4 dans la minute (28 unités), la 8e attend que la fenêtre se libère', async () => {
+    expect(IDLE_AFTER_MS).toBe(60_000);
+    const b = budget();
+    b.observe({ limit: 30, remaining: null });
+    expect(b.backgroundPerMinute()).toBe(28);
+    let started = 0;
+    for (let i = 0; i < 8; i++) void b.acquire('background', 4).then(() => started++);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(started).toBe(7);
+    await vi.advanceTimersByTimeAsync(55_000);
+    expect(started).toBe(7);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(started).toBe(8);
+  });
+
+  it('au repos, 6 restantes annoncées : une requête de coût 4 part (6 − 4 ≥ 2) ; pas au repos : elle attend (réserve 10)', async () => {
+    const idle = budget();
+    idle.observe({ limit: 30, remaining: 6 });
+    expect(await costStarted(idle, 4, 100)).toBe(true);
+    const busy = budget();
+    await interactiveJustFinished(busy);
+    busy.observe({ limit: 30, remaining: 6 });
+    expect(await costStarted(busy, 4, 100)).toBe(false);
+  });
+
+  it('requête interactive terminée il y a 10 s : quota normal (5 requêtes de coût 4) ; 60 s après elle, de nouveau au repos (28)', async () => {
+    const b = budget();
+    b.observe({ limit: 30, remaining: null });
+    (await b.acquire('interactive'))();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(b.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
+    let started = 0;
+    for (let i = 0; i < 8; i++) void b.acquire('background', 4).then(() => started++);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(started).toBe(5);
+    // 65 s après la requête interactive (les 20 unités encore dans la minute) : au repos, 2 de plus (28), la 8e attend
+    await vi.advanceTimersByTimeAsync(54_900);
+    expect(b.backgroundPerMinute()).toBe(28);
+    expect(started).toBe(7);
+  });
+
+  it('requête interactive en cours : pas au repos (quota normal)', async () => {
+    const b = budget();
+    b.observe({ limit: 30, remaining: null });
+    const release = await b.acquire('interactive');
+    await vi.advanceTimersByTimeAsync(IDLE_AFTER_MS + 1_000);
+    expect(b.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
+    release();
+    expect(b.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
+    await vi.advanceTimersByTimeAsync(IDLE_AFTER_MS);
+    expect(b.backgroundPerMinute()).toBe(28);
+  });
+
+  it('limite inconnue (aucune lue, ou après un 429) : quota prudent 20 et réserve 10, même au repos', async () => {
+    const unknown = budget();
+    expect(unknown.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
+    expect(await costStartedWithin(unknown, 8, 4, 100)).toBe(5);
+    const reserve = budget();
+    reserve.observe({ limit: null, remaining: 12 });
+    expect(await costStarted(reserve, 4, 100)).toBe(false);
+    const penalized = budget();
+    penalized.observe({ limit: 30, remaining: null });
+    penalized.penalize(5_000);
+    expect(penalized.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
+    expect(await costStartedWithin(penalized, 8, 4, 5_100)).toBe(5);
+  });
+
+  it('au repos, limite 90 : 88 unités par minute (22 requêtes de coût 4)', async () => {
+    const b = budget();
+    b.observe({ limit: 90, remaining: null });
+    expect(b.backgroundPerMinute()).toBe(88);
+    expect(await costStartedWithin(b, 23, 4, 100)).toBe(22);
   });
 });

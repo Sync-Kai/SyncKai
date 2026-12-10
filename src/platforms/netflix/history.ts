@@ -15,9 +15,10 @@ import { withSignals } from '../../shared/match-signals';
 // Budget de requêtes (≈ 300 titres distincts dans un historique de 1 900 lignes) :
 // 1. lignes : clics sur « Voir plus » du site (6 lignes par clic sur /settings/viewed, ≈ 20 sur l'ancienne page ; au plus
 //    un clic toutes les 500 ms, Netflix répond en ≈ 140 ms onglet visible), aucune requête de SyncKai ;
-// 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST (10) titres par requête GraphQL allégée (alias,
-//    background/anilist/media.ts › searchNetflixFilter) → 30 allers-retours pour 300 titres, mais AniList compte chaque alias
-//    comme une requête : 300 du quota de fond (≈ 15 min à 20 par minute en mode dégradé), résultats gardés 10 min à part ;
+// 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST (4) titres par requête GraphQL allégée (alias,
+//    background/anilist/media.ts › searchNetflixFilter) → 75 allers-retours pour 300 titres, mais AniList compte chaque alias
+//    comme une requête : 300 du quota de fond (mode dégradé : ≈ 11 min à 28 par minute au repos, ≈ 15 min à 20 sinon),
+//    résultats gardés 10 min à part ;
 // 3. métadonnées Netflix : une requête par série gardée (lien AniList vers Netflix, ou titre identique), espacées ;
 // 4. analyse : le résolveur de la synchro en direct, saison par saison (recherche du titre anglais, souvent déjà en cache).
 
@@ -314,10 +315,12 @@ export function reduceNetflixShow(show: NetflixShowMetadata, completionPercentag
 
 /**
  * Titres par message NETFLIX_IMPORT_TITLES = recherches AniList réunies dans UNE requête GraphQL allégée (alias,
- * searchNetflixFilter) : chaque alias coûte une place du quota de fond (20 par minute en mode dégradé) ; 10 = deux lots par
- * minute, une requête isolée (vérification des sorties) ne fait plus attendre une minute entière (relevé du 2026-12-08 : 120 s)
+ * searchNetflixFilter) : chaque alias coûte une place du quota de fond (background/rate-limit.ts). 4 remplit exactement les
+ * quotas de fond : mode dégradé (limite 30) 20 = 5 × 4, au repos 28 = 7 × 4 ; limite 90 : 44 sur 45, au repos 88 = 22 × 4.
+ * Un lot plus gros laisse des unités perdues à chaque minute (10 : 20 sur 28 au repos), et une requête isolée (vérification
+ * des sorties) ne fait pas attendre une minute entière (relevé du 2026-12-08 avec des lots de 20 : 120 s)
  */
-export const NETFLIX_TITLES_PER_REQUEST = 10;
+export const NETFLIX_TITLES_PER_REQUEST = 4;
 
 /** Fiche AniList portant exactement le titre : structure comparée à la série lue quand AniList ne la lie pas (titleOnlyContradicted) */
 export interface NetflixTitleEntry {

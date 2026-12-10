@@ -155,7 +155,7 @@ describe('lecture Netflix depuis le fichier', () => {
       'Demon Slayer: Infinity Castle': { showIds: ['81000000'] },
     });
     const outcome = await read(new Blob([CSV], { type: 'text/csv' }));
-    expect(searched).toEqual([['Ranma ½', 'One Piece', 'Alice in Borderland', 'Mercredi', 'Demon Slayer'], ['Demon Slayer: Infinity Castle']]);
+    expect(searched).toEqual([['Ranma ½', 'One Piece', 'Alice in Borderland', 'Mercredi'], ['Demon Slayer'], ['Demon Slayer: Infinity Castle']]);
     expect(shows).toEqual(['9:show:81301833', '9:show:80107103', '9:show:81000000']);
     // Aucune fenêtre déplacée : pas de clics à faire sur la page
     expect(windows.getCurrent).not.toHaveBeenCalled();
@@ -201,14 +201,14 @@ describe('lecture Netflix depuis le fichier', () => {
       signal: new AbortController().signal,
       progress: (progress) => (progress.kind === 'netflix' && progress.phase === 'titles' ? titles.push([progress.done, progress.total]) : undefined),
     });
-    expect(titles).toEqual([[0, 5], [5, 5], [5, 6], [6, 6]]);
+    expect(titles).toEqual([[0, 5], [4, 5], [5, 5], [5, 6], [6, 6]]);
   });
 
-  it('25 titres : 3 messages au service worker (10 + 10 + 5)', async () => {
+  it('10 titres : 3 messages au service worker (4 + 4 + 2)', async () => {
     const { searched } = browser({});
-    const rows = Array.from({ length: 25 }, (_, i) => `"Série ${i}: Saison 1: Épisode 1","12/1/26"`);
+    const rows = Array.from({ length: 10 }, (_, i) => `"Série ${i}: Saison 1: Épisode 1","12/1/26"`);
     await read(new Blob([['Title,Date', ...rows, ''].join('\n')]));
-    expect(searched.map((titles) => titles.length)).toEqual([10, 10, 5]);
+    expect(searched.map((titles) => titles.length)).toEqual([4, 4, 2]);
   });
 
   it('autre fichier, ou fichier trop gros : erreur, rien n’est demandé', async () => {

@@ -47,7 +47,7 @@ export function sleep(ms: number): Promise<void> {
  * - interactive : popup, panneau latéral, synchro en direct (prioritaire, jamais retenue hors pénalité 429) ;
  * - background  : tâches de fond (analyse de l'import Crunchyroll, application, comparaison des listes et alignement,
  *                 vérification horaire des sorties), limitées pour laisser de la marge aux requêtes interactives
- *                 (quota selon X-RateLimit-Limit, voir backgroundQuota).
+ *                 (quota selon X-RateLimit-Limit, voir backgroundQuota ; au repos, idleBackgroundQuota).
  */
 export type RequestLane = 'interactive' | 'background';
 
@@ -74,6 +74,21 @@ export function backgroundQuota(limit: number | null): number {
   if (limit === null || !Number.isFinite(limit) || limit < 1) return BACKGROUND_PER_MINUTE;
   const margin = Math.max(0, Math.ceil((limit - DEGRADED_LIMIT) / 2));
   return Math.max(1, Math.min(MAX_BACKGROUND_PER_MINUTE, limit - INTERACTIVE_RESERVE - margin));
+}
+
+/** Au repos (aucune requête interactive en cours ni terminée depuis IDLE_AFTER_MS) : restantes gardées pour un écran qui s'ouvre */
+export const IDLE_RESERVE = 2;
+/** Délai sans requête interactive après lequel le budget est au repos (le fond peut prendre la réserve interactive) */
+export const IDLE_AFTER_MS = 60_000;
+
+/**
+ * Quota de fond par minute au repos (pur, testé) : limite − IDLE_RESERVE (30 → 28, 90 → 88), au moins 1 ; limite inconnue
+ * ou illisible (après un 429) → quota prudent, comme backgroundQuota. L'import Netflix (lots de 4) passe de 20 à 28 unités
+ * par minute en mode dégradé.
+ */
+export function idleBackgroundQuota(limit: number | null): number {
+  if (limit === null || !Number.isFinite(limit) || limit < 1) return backgroundQuota(limit);
+  return Math.max(1, limit - IDLE_RESERVE);
 }
 /** Pause des tâches de fond après une requête interactive (le popup en enchaîne plusieurs) */
 export const INTERACTIVE_GRACE_MS = 1_500;
@@ -122,7 +137,8 @@ export interface BudgetClock {
  * Budget de requêtes d'une API, partagé par tout le service worker. Les requêtes interactives passent
  * toujours (sauf pénalité 429 en cours) ; les requêtes de fond attendent : pénalité, requête interactive en
  * cours ou toute récente, quota de fond de la minute épuisé (backgroundQuota de la dernière limite lue), ou réserve
- * interactive annoncée par l'API atteinte. Une tâche peut réserver sa place avant de verrouiller une fiche
+ * interactive annoncée par l'API atteinte. Au repos (aucune requête interactive en cours ni depuis IDLE_AFTER_MS) et limite
+ * connue : quota idleBackgroundQuota et réserve IDLE_RESERVE ; la première requête interactive rétablit le quota normal. Une tâche peut réserver sa place avant de verrouiller une fiche
  * (reserveBackground) : sa requête la consomme ensuite sans attendre.
  *
  * Coût d'une requête : AniList compte chaque champ de premier niveau (alias) d'un document GraphQL comme une requête
@@ -156,18 +172,25 @@ export class RequestBudget {
     const waits = [this.cooldownUntil - now];
     if (this.interactiveInFlight > 0) waits.push(INTERACTIVE_GRACE_MS);
     else waits.push(this.lastInteractiveAt + INTERACTIVE_GRACE_MS - now);
-    // Quota dépassé (limite abaissée entre-temps : 45 départs puis 20 autorisés) : attente jusqu'à ce qu'assez de départs sortent de la minute
-    const quota = this.backgroundPerMinute();
+    // Quota dépassé (limite abaissée entre-temps : 45 départs puis 20 autorisés ; fin du repos : 28 puis 20) : attente jusqu'à ce qu'assez de départs sortent de la minute
+    const idle = this.idle(now);
+    const quota = this.backgroundPerMinute(now);
+    const reserve = idle ? IDLE_RESERVE : INTERACTIVE_RESERVE;
     const units = Math.min(Math.max(1, cost), quota);
     const starts = this.backgroundStarts;
     if (starts.length + units > quota) waits.push(starts[starts.length - quota + units - 1] + WINDOW_MS - now);
-    if (this.remaining && now < this.remaining.until && this.remaining.value - units < INTERACTIVE_RESERVE) waits.push(this.remaining.until - now);
+    if (this.remaining && now < this.remaining.until && this.remaining.value - units < reserve) waits.push(this.remaining.until - now);
     return Math.max(0, ...waits);
   }
 
-  /** Quota de fond de la minute, d'après la dernière limite annoncée par AniList (PERF-21) */
-  backgroundPerMinute(): number {
-    return backgroundQuota(this.limit);
+  /** Quota de fond de la minute, d'après la dernière limite annoncée par AniList (PERF-21) et le repos (idleBackgroundQuota) */
+  backgroundPerMinute(now: number = this.clock.now()): number {
+    return this.idle(now) ? idleBackgroundQuota(this.limit) : backgroundQuota(this.limit);
+  }
+
+  /** Au repos : limite connue, aucune requête interactive en cours ni terminée depuis IDLE_AFTER_MS */
+  private idle(now: number): boolean {
+    return this.limit !== null && this.interactiveInFlight === 0 && now - this.lastInteractiveAt >= IDLE_AFTER_MS;
   }
 
   /** Attente estimée d'une requête de fond de coût `cost` (null : elle peut partir tout de suite) */

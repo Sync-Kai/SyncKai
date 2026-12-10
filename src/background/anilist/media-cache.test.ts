@@ -135,11 +135,11 @@ describe('recherches réunies (import de l’historique Netflix)', () => {
     expect(client.anilistPublicQuery.mock.calls.map((call) => call[4] ?? 1)).toEqual([MAX_SEARCH_BATCH, 1, 1]);
   });
 
-  it('filtre de l’import Netflix : 10 titres → une requête de coût 10 ; 11 → coûts 10 puis 1', async () => {
+  it('filtre de l’import Netflix : 4 titres → une requête de coût 4 ; 5 → coûts 4 puis 1 (lots qui remplissent les quotas de fond)', async () => {
     client.anilistPublicQuery.mockImplementation((_query: string, _isData: unknown, variables: Record<string, unknown>) => Promise.resolve(Object.fromEntries(Object.keys(variables).map((key) => [key, { media: [] }]))));
     await searchNetflixFilter(Array.from({ length: NETFLIX_TITLES_PER_REQUEST }, (_, i) => `Série ${i}`));
     await searchNetflixFilter(Array.from({ length: NETFLIX_TITLES_PER_REQUEST + 1 }, (_, i) => `Film ${i}`));
-    expect(client.anilistPublicQuery.mock.calls.map((call) => [call[3], call[4] ?? 1])).toEqual([['background', 10], ['background', 10], ['background', 1]]);
+    expect(client.anilistPublicQuery.mock.calls.map((call) => [call[3], call[4] ?? 1])).toEqual([['background', 4], ['background', 4], ['background', 1]]);
   });
 
   it('titres déjà en cache : aucune requête ; échec du lot : rien en cache', async () => {

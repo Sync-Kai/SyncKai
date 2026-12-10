@@ -11,6 +11,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ### Changed
 
+- **Netflix history import**: the anime search goes faster while you leave the popup and the side panel alone, using the share of AniList's per-minute limit they would otherwise keep free: about 7½ minutes instead of 10½ for 200 titles while AniList is limited to 30 requests per minute, about 2½ instead of 5 at its usual limit. Opening the popup or the side panel, or watching an episode, gives them their share back at once.
 - The extension package now includes `THIRD_PARTY_NOTICES.txt`, the licence notice of Preact, the interface library it bundles.
 
 ### Fixed

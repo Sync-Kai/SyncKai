@@ -243,7 +243,8 @@ describe('import Crunchyroll', () => {
     expect(isRuntimeMessage({ type: 'CR_IMPORT_ANALYZE', payload: { history, platform: 'disney' } })).toBe(false);
     expect(isRuntimeMessage({ type: 'NETFLIX_IMPORT_TITLES', payload: { titles: ['Ranma ½', 'One Piece'] } })).toBe(true);
     expect(isRuntimeMessage({ type: 'NETFLIX_IMPORT_TITLES', payload: { titles: [] } })).toBe(false);
-    expect(isRuntimeMessage({ type: 'NETFLIX_IMPORT_TITLES', payload: { titles: Array.from({ length: 11 }, (_, i) => `T${i}`) } })).toBe(false);
+    expect(isRuntimeMessage({ type: 'NETFLIX_IMPORT_TITLES', payload: { titles: Array.from({ length: 4 }, (_, i) => `T${i}`) } })).toBe(true);
+    expect(isRuntimeMessage({ type: 'NETFLIX_IMPORT_TITLES', payload: { titles: Array.from({ length: 5 }, (_, i) => `T${i}`) } })).toBe(false);
     expect(isRuntimeMessage({ type: 'NETFLIX_IMPORT_TITLES', payload: { titles: ['  '] } })).toBe(false);
     expect(isRuntimeMessage({ type: 'CR_IMPORT_APPLY', payload: { ids: ['m:21'] } })).toBe(true);
     expect(isRuntimeMessage({ type: 'CR_IMPORT_APPLY', payload: { ids: [21] } })).toBe(false);
