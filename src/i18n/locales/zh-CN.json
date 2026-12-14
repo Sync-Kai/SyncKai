@@ -1209,5 +1209,7 @@
   "stats.studios": "制作公司",
   "stats.decades": "年代",
   "stats.decade": "{decade} 年代",
-  "stats.rewatched_other": "重看 {count} 次"
+  "stats.rewatched_other": "重看 {count} 次",
+  "settings.catchUpBadge.label": "在图标上显示待补番剧数",
+  "settings.catchUpBadge.help": "SyncKai 图标显示还有未看集数的番剧数量"
 }

@@ -1209,5 +1209,7 @@
   "stats.studios": "Studio",
   "stats.decades": "Dekade",
   "stats.decade": "tahun {decade}-an",
-  "stats.rewatched_other": "Ditonton ulang {count} kali"
+  "stats.rewatched_other": "Ditonton ulang {count} kali",
+  "settings.catchUpBadge.label": "Anime yang perlu dikejar di ikon",
+  "settings.catchUpBadge.help": "Ikon SyncKai menampilkan jumlah anime yang masih punya episode untuk dikejar"
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { episodesToCatchUp, formatDuration, formatRemaining, formatRemainingTotal, remainingMinutes } from './remaining-time';
+import { episodesToCatchUp, seriesToCatchUp, formatDuration, formatRemaining, formatRemainingTotal, remainingMinutes } from './remaining-time';
 import type { WatchingEntry } from './watching.types';
 import { setLocale } from '../i18n';
 
@@ -205,5 +205,17 @@ describe('formatRemainingTotal', () => {
     expect(text).not.toContain('≈');
     setLocale('en');
     expect(formatRemainingTotal([finished(), lasting(30)], NOW)).toBe('≈ 7 h to catch up · 2 series');
+  });
+});
+
+describe('seriesToCatchUp', () => {
+  const NOW = Date.UTC(2026, 11, 14, 8, 19);
+  const DAY = 86_400_000;
+
+  it('compte une série en retard même sans durée d’épisode connue (cas réel : 2 séries, badge à 1)', () => {
+    const tempal = entry({ mediaId: 1, airingStatus: 'FINISHED', progress: 11, totalEpisodes: 12, nextEpisode: null, episodeMinutes: 24 });
+    const shinja = entry({ mediaId: 2, airingStatus: 'RELEASING', progress: 9, totalEpisodes: null, nextEpisode: { episode: 11, airingAt: NOW + 6 * DAY }, episodeMinutes: null });
+    const upToDate = entry({ mediaId: 3, airingStatus: 'RELEASING', progress: 10, totalEpisodes: 12, nextEpisode: { episode: 11, airingAt: NOW + DAY }, episodeMinutes: 24 });
+    expect(seriesToCatchUp([tempal, shinja, upToDate], NOW)).toBe(2);
   });
 });

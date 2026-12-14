@@ -1293,5 +1293,7 @@
   "stats.decades": "Décadas",
   "stats.decade": "anos {decade}",
   "stats.rewatched_one": "Reassistido {count} vez",
-  "stats.rewatched_other": "Reassistido {count} vezes"
+  "stats.rewatched_other": "Reassistido {count} vezes",
+  "settings.catchUpBadge.label": "Animes para colocar em dia no ícone",
+  "settings.catchUpBadge.help": "O ícone do SyncKai mostra quantos animes têm episódios para colocar em dia"
 }

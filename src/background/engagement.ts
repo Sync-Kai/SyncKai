@@ -206,9 +206,10 @@ async function afterRemoval(media: MediaRef, results: readonly ServiceResult[], 
       if (epoch !== undefined) await dropCachedWatchingEntry(service, epoch, isSameSeries(media));
     }
     if (results.some((r) => r.outcome.status === 'error')) return;
-    const ratings = await removeRatingCards(media);
-    const queued = media.mediaId !== null && (await dropQueuedSeries(media.mediaId, startedAt));
-    if (ratings || queued) await refreshReviewBadge();
+    await removeRatingCards(media);
+    if (media.mediaId !== null) await dropQueuedSeries(media.mediaId, startedAt);
+    // Série retirée de « En cours » : le compteur des séries à rattraper change aussi
+    await refreshReviewBadge();
   } catch (error: unknown) {
     log.warn('Affichage non mis à jour après le retrait de la liste :', error);
   }

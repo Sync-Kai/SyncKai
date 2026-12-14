@@ -1461,5 +1461,7 @@
   "stats.rewatched_one": "{count} повторний перегляд",
   "stats.rewatched_few": "{count} повторні перегляди",
   "stats.rewatched_many": "{count} повторних переглядів",
-  "stats.rewatched_other": "{count} повторного перегляду"
+  "stats.rewatched_other": "{count} повторного перегляду",
+  "settings.catchUpBadge.label": "Аніме, які треба надолужити, на значку",
+  "settings.catchUpBadge.help": "Значок SyncKai показує, у скількох аніме є непереглянуті серії"
 }

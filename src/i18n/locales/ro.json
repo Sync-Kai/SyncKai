@@ -1377,5 +1377,7 @@
   "stats.decade": "anii {decade}",
   "stats.rewatched_one": "{count} revizionare",
   "stats.rewatched_few": "{count} revizionări",
-  "stats.rewatched_other": "{count} de revizionări"
+  "stats.rewatched_other": "{count} de revizionări",
+  "settings.catchUpBadge.label": "Serii de recuperat pe pictogramă",
+  "settings.catchUpBadge.help": "Pictograma SyncKai arată câte serii au episoade de recuperat"
 }

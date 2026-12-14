@@ -3,6 +3,7 @@ import { isRecord } from '../../shared/guards';
 import type { TrackerId } from '../../shared/tracker.types';
 import { STORAGE_KEYS } from '../../protocol/storage-keys';
 import { isWatchingList, type WatchingList } from '../../shared/watching.types';
+import { withWrittenProgress } from '../../shared/watching';
 import { withStorageLock } from './lock';
 import { getSessionEpoch } from './sessions';
 
@@ -71,5 +72,28 @@ export function expireCachedWatching(service: TrackerId, epoch: number): Promise
     const stored = await chrome.storage.local.get(STORAGE_KEYS.watchingCache);
     const cache: unknown = stored[STORAGE_KEYS.watchingCache];
     await chrome.storage.local.set({ [STORAGE_KEYS.watchingCache]: { ...(isRecord(cache) ? cache : {}), [service]: { ...list, fetchedAt: 0 } } });
+  });
+}
+
+/**
+ * Progression écrite sur `service` (+1 / −1, synchro) reportée dans sa liste « en cours » en cache (série terminée :
+ * retirée), si la session n'a pas changé depuis `epoch`. Sous le verrou de la déconnexion. true si la liste a changé.
+ */
+export function patchCachedWatchingProgress(
+  service: TrackerId,
+  epoch: number,
+  media: { mediaId: number | null; malId: number | null },
+  progress: number,
+  completed: boolean,
+): Promise<boolean> {
+  return withStorageLock(async () => {
+    if ((await getSessionEpoch(service)) !== epoch) return false;
+    const list = await getCachedWatching(service);
+    const entries = list && withWrittenProgress(list.entries, media, progress, completed, Date.now());
+    if (!list || !entries) return false;
+    const stored = await chrome.storage.local.get(STORAGE_KEYS.watchingCache);
+    const cache: unknown = stored[STORAGE_KEYS.watchingCache];
+    await chrome.storage.local.set({ [STORAGE_KEYS.watchingCache]: { ...(isRecord(cache) ? cache : {}), [service]: { ...list, entries } } });
+    return true;
   });
 }

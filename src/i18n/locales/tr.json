@@ -1293,5 +1293,7 @@
   "stats.decades": "On yıllar",
   "stats.decade": "{decade}’ler",
   "stats.rewatched_one": "{count} tekrar izleme",
-  "stats.rewatched_other": "{count} tekrar izleme"
+  "stats.rewatched_other": "{count} tekrar izleme",
+  "settings.catchUpBadge.label": "Simgede yetişilecek seriler",
+  "settings.catchUpBadge.help": "SyncKai simgesi, izlenecek bölümü olan seri sayısını gösterir"
 }

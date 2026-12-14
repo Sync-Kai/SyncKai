@@ -1,6 +1,7 @@
 import { t, tp, type MessageKey } from '../../i18n';
 import type { AniListErrorCode } from '../../shared/anilist.types';
 import { flashSyncBadge, refreshReviewBadge } from '../../browser/badge';
+import { afterProgressWrite } from '../watching-progress';
 import type { EpisodeInfo } from '../../shared/episode.types';
 import { isExcluded } from '../../shared/exclusions';
 import { exclusionKey, mappingKey } from '../../platforms/series-identity';
@@ -323,6 +324,8 @@ async function writeToServices(
     // Synchro réussie (correspondance sûre ou confirmée) : page de la série mémorisée au-delà des 5 synchros de l'historique
     const seriesUrl = platformSeriesUrl(episode.platform, episode.seriesId, episode.seriesSlug);
     if (seriesUrl) await learnPlatformLink(catalog.mediaId, { platform: episode.platform, url: seriesUrl });
+    // Listes « En cours » en cache à jour (badge des séries à rattraper, redessiné à la fin de la coche)
+    await afterProgressWrite({ mediaId: catalog.mediaId, malId: catalog.idMal }, results, options.epochs);
     // Coche sur l'icône (visible en plein écran) : décorative, ne bloque ni ne fait échouer la synchro
     void flashSyncBadge();
   }

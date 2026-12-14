@@ -1209,5 +1209,7 @@
   "stats.studios": "스튜디오",
   "stats.decades": "연대",
   "stats.decade": "{decade}년대",
-  "stats.rewatched_other": "재시청 {count}회"
+  "stats.rewatched_other": "재시청 {count}회",
+  "settings.catchUpBadge.label": "따라잡을 작품 수를 아이콘에 표시",
+  "settings.catchUpBadge.help": "SyncKai 아이콘에 아직 볼 화가 남은 작품 수를 표시"
 }

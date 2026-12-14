@@ -1293,5 +1293,7 @@
   "stats.decades": "Decennia",
   "stats.decade": "jaren {decade}",
   "stats.rewatched_one": "{count} keer herkeken",
-  "stats.rewatched_other": "{count} keer herkeken"
+  "stats.rewatched_other": "{count} keer herkeken",
+  "settings.catchUpBadge.label": "In te halen series op het pictogram",
+  "settings.catchUpBadge.help": "Het SyncKai-pictogram toont hoeveel series nog afleveringen in te halen hebben"
 }

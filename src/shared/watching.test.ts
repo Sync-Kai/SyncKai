@@ -10,6 +10,7 @@ import {
   pickHeroEntry,
   releaseChip,
   sortWatching,
+  withWrittenProgress,
   sortWatchingBy,
   WATCHING_MAX_AGE_MS,
   WATCHING_REVALIDATE_MS,
@@ -519,5 +520,26 @@ describe('isWatchingFresh (PERF-04, ALRT-01)', () => {
     expect(isWatchingFresh(list(NOW - WATCHING_MAX_AGE_MS + 1), NOW, WATCHING_MAX_AGE_MS)).toBe(true);
     expect(isWatchingFresh(list(NOW - WATCHING_MAX_AGE_MS), NOW, WATCHING_MAX_AGE_MS)).toBe(false);
     expect(isWatchingFresh(list(NOW + 3_600_000), NOW, WATCHING_MAX_AGE_MS)).toBe(false);
+  });
+});
+
+describe('withWrittenProgress', () => {
+  const saint = entry({ mediaId: 187402, malId: 61000, progress: 12, updatedAt: 1 });
+  const other = entry({ mediaId: 1, malId: 2, progress: 3 });
+
+  it('« −1 » (cas réel : épisode décompté) : progression mise à jour, la série redevient à rattraper', () => {
+    const next = withWrittenProgress([saint, other], { mediaId: 187402, malId: null }, 11, false, 50);
+    expect(next?.[0]).toMatchObject({ mediaId: 187402, progress: 11, updatedAt: 50 });
+    expect(next?.[1]).toBe(other);
+  });
+
+  it('synchro sur MyAnimeList : série retrouvée par son id MAL', () => {
+    expect(withWrittenProgress([saint], { mediaId: null, malId: 61000 }, 13, false, 50)?.[0].progress).toBe(13);
+  });
+
+  it('série terminée : retirée de « En cours » ; série absente ou progression inchangée : null (rien à écrire)', () => {
+    expect(withWrittenProgress([saint, other], { mediaId: 187402, malId: null }, 12, true, 50)).toEqual([other]);
+    expect(withWrittenProgress([other], { mediaId: 187402, malId: null }, 11, false, 50)).toBeNull();
+    expect(withWrittenProgress([saint], { mediaId: 187402, malId: null }, 12, false, 50)).toBeNull();
   });
 });

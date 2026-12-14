@@ -1379,5 +1379,7 @@
   "stats.decade": "léta {decade}",
   "stats.rewatched_one": "{count} opakované sledování",
   "stats.rewatched_few": "{count} opakovaná sledování",
-  "stats.rewatched_other": "{count} opakovaných sledování"
+  "stats.rewatched_other": "{count} opakovaných sledování",
+  "settings.catchUpBadge.label": "Seriály k dohnání na ikoně",
+  "settings.catchUpBadge.help": "Ikona SyncKai ukazuje, kolik seriálů má díly k dohnání"
 }

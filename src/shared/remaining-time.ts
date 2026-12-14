@@ -15,6 +15,11 @@ export function episodesToCatchUp(entry: WatchingEntry, now: number): number | n
   return released === null || released <= 0 ? null : Math.max(0, released - entry.progress);
 }
 
+/** Séries avec au moins un épisode sorti et pas encore vu (badge de l'icône), durée d'épisode connue ou non */
+export function seriesToCatchUp(entries: readonly WatchingEntry[], now: number): number {
+  return entries.filter((entry) => (episodesToCatchUp(entry, now) ?? 0) > 0).length;
+}
+
 /** Minutes à regarder pour rattraper la série ; null si inconnu ou s'il ne reste rien (à jour ou en avance). */
 export function remainingMinutes(entry: WatchingEntry, now: number): number | null {
   const minutes = entry.episodeMinutes;

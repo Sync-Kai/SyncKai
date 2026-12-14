@@ -240,3 +240,23 @@ export function formatRelativeTime(timestamp: number, now: number, locale: Local
   if (diff < 2 * DAY) return tl(locale, 'time.yesterday');
   return tpl(locale, 'time.daysAgo', Math.floor(diff / DAY));
 }
+
+/**
+ * Liste « En cours » après une écriture de progression réussie (+1 / −1, synchro automatique) : la série (id AniList ou
+ * MAL) prend la nouvelle progression, ou quitte la liste si elle est terminée. null si la série n'y est pas ou si rien ne
+ * change (aucune écriture à faire). Garde à jour, sans relecture du service, ce qui en dépend (badge des séries à rattraper).
+ */
+export function withWrittenProgress(
+  entries: readonly WatchingEntry[],
+  media: { mediaId: number | null; malId: number | null },
+  progress: number,
+  completed: boolean,
+  now: number,
+): WatchingEntry[] | null {
+  const same = (entry: WatchingEntry): boolean => (media.mediaId !== null && entry.mediaId === media.mediaId) || (media.malId !== null && entry.malId === media.malId);
+  const index = entries.findIndex(same);
+  if (index === -1) return null;
+  if (completed) return entries.filter((entry) => !same(entry));
+  if (entries[index].progress === progress) return null;
+  return entries.map((entry, i) => (i === index ? { ...entry, progress, updatedAt: now } : entry));
+}

@@ -1293,5 +1293,7 @@
   "stats.decades": "Decennier",
   "stats.decade": "{decade}-talet",
   "stats.rewatched_one": "{count} omtittning",
-  "stats.rewatched_other": "{count} omtittningar"
+  "stats.rewatched_other": "{count} omtittningar",
+  "settings.catchUpBadge.label": "Serier att ta igen på ikonen",
+  "settings.catchUpBadge.help": "SyncKai-ikonen visar hur många serier som har avsnitt att ta igen"
 }

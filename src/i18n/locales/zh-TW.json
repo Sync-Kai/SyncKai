@@ -1209,5 +1209,7 @@
   "stats.studios": "動畫公司",
   "stats.decades": "年代",
   "stats.decade": "{decade} 年代",
-  "stats.rewatched_other": "重看 {count} 次"
+  "stats.rewatched_other": "重看 {count} 次",
+  "settings.catchUpBadge.label": "在圖示上顯示待補動畫數",
+  "settings.catchUpBadge.help": "SyncKai 圖示顯示還有未看集數的動畫數量"
 }

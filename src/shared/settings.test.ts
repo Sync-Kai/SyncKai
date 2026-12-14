@@ -19,6 +19,7 @@ describe('normalizeSettings', () => {
       preferredPlayer: 'adn',
       entryService: 'mal',
       ratingPrompt: false,
+      catchUpBadge: false,
       airingAlerts: false,
       sequelAlerts: false,
       sequelNotifications: false,
@@ -31,6 +32,11 @@ describe('normalizeSettings', () => {
       dormantAfterDays: 90,
     } as const;
     expect(normalizeSettings(settings)).toEqual(settings);
+  });
+
+  it('badge des séries à rattraper : affiché par défaut, valeur non booléenne → défaut', () => {
+    expect(DEFAULT_SETTINGS.catchUpBadge).toBe(true);
+    expect(normalizeSettings({ catchUpBadge: 'no' }).catchUpBadge).toBe(true);
   });
 
   it('alertes de suite : actives par défaut, une valeur non booléenne redevient active, false est conservé', () => {

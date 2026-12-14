@@ -1293,5 +1293,7 @@
   "stats.decades": "Décennies",
   "stats.decade": "années {decade}",
   "stats.rewatched_one": "{count} revisionnage",
-  "stats.rewatched_other": "{count} revisionnages"
+  "stats.rewatched_other": "{count} revisionnages",
+  "settings.catchUpBadge.label": "Séries à rattraper sur l’icône",
+  "settings.catchUpBadge.help": "L’icône SyncKai indique combien de séries ont des épisodes à rattraper"
 }

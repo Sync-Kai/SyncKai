@@ -1293,5 +1293,7 @@
   "stats.decades": "Décadas",
   "stats.decade": "años {decade}",
   "stats.rewatched_one": "Vuelto a ver {count} vez",
-  "stats.rewatched_other": "Vuelto a ver {count} veces"
+  "stats.rewatched_other": "Vuelto a ver {count} veces",
+  "settings.catchUpBadge.label": "Series por ver en el ícono",
+  "settings.catchUpBadge.help": "El ícono de SyncKai muestra cuántas series tienen episodios por ver"
 }

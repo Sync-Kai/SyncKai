@@ -1209,5 +1209,7 @@
   "stats.studios": "Studio",
   "stats.decades": "Thập niên",
   "stats.decade": "thập niên {decade}",
-  "stats.rewatched_other": "Xem lại {count} lần"
+  "stats.rewatched_other": "Xem lại {count} lần",
+  "settings.catchUpBadge.label": "Số bộ cần bắt kịp trên biểu tượng",
+  "settings.catchUpBadge.help": "Biểu tượng SyncKai hiển thị số bộ còn tập chưa xem"
 }

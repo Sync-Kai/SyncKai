@@ -7,6 +7,7 @@ import { getSettings } from '../browser/storage/settings-access';
 import { getOpenSessions } from '../browser/storage/sessions';
 import { dropCachedWatchingEntry, expireCachedWatching } from '../browser/storage/watching-cache';
 import type { SessionEpochs } from '../shared/session-epochs';
+import { afterProgressWrite } from './watching-progress';
 import type { AddListStatus, ListStatus, ListStatusChange, ServiceResult, SyncOutcome } from '../shared/sync.types';
 import { TRACKER_LABELS } from '../shared/tracker.types';
 import { isSameSeries } from '../shared/watching';
@@ -106,6 +107,8 @@ export async function adjustProgress(payload: AdjustProgressPayload): Promise<Sy
     if (targets.length === 0) return { status: 'error', message: t('sync.noServiceFollows') };
 
     const adjusted = await runOnServices(targets, adjustCommand(catalog?.episodes ?? null, payload.delta, retry), epochs);
+    // Listes « En cours » en cache et badge des séries à rattraper à jour tout de suite (popup fermé compris)
+    await afterProgressWrite({ mediaId: payload.mediaId ?? catalog?.mediaId ?? null, malId: payload.malId ?? catalog?.idMal ?? null }, adjusted.map((a) => a.result), epochs);
     return { status: 'synced', mediaTitle: seriesTitle(catalog, adjusted), results: adjusted.map((a) => a.result) };
   } catch (error: unknown) {
     if (error instanceof ApiError) return { status: 'error', message: error.message, code: error.code };

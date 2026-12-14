@@ -4,6 +4,7 @@ import { learnedLinksFor, mergePlatformLinks, platformFromUrl, platformLinkFromE
 import { getPlatformLinks } from '../../browser/storage/platform-links-store';
 import type { RecentSync } from '../../shared/review.types';
 import { getCachedWatching, saveCachedWatching } from '../../browser/storage/watching-cache';
+import { refreshReviewBadge } from '../../browser/badge';
 import { getRecentSyncs } from '../../browser/storage/reviews';
 import { getSessionEpoch } from '../../browser/storage/sessions';
 import { TRACKER_LABELS, type TrackerId } from '../../shared/tracker.types';
@@ -273,6 +274,8 @@ export async function getWatchingList(service: TrackerId, force = false, lane: R
       // Déconnecté pendant la requête : ni cache, ni liste de l'ancien compte renvoyée à l'interface
       return { ok: false, code: 'NOT_AUTHENTICATED', message: t('api.notAuthenticated', { service: TRACKER_LABELS[service] }) };
     }
+    // Liste relue : compteur des séries à rattraper du badge à jour
+    void refreshReviewBadge().catch(() => undefined);
     return { ok: true, data: list };
   } catch (error: unknown) {
     if (error instanceof ApiError) return { ok: false, code: error.code, message: error.message };

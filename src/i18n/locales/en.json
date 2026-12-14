@@ -1293,5 +1293,7 @@
   "stats.decades": "Decades",
   "stats.decade": "{decade}s",
   "stats.rewatched_one": "{count} rewatch",
-  "stats.rewatched_other": "{count} rewatches"
+  "stats.rewatched_other": "{count} rewatches",
+  "settings.catchUpBadge.label": "Series to catch up on, on the icon",
+  "settings.catchUpBadge.help": "The SyncKai icon shows how many series have episodes left to watch"
 }

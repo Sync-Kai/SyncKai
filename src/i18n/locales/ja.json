@@ -1209,5 +1209,7 @@
   "stats.studios": "スタジオ",
   "stats.decades": "年代",
   "stats.decade": "{decade}年代",
-  "stats.rewatched_other": "再視聴{count}回"
+  "stats.rewatched_other": "再視聴{count}回",
+  "settings.catchUpBadge.label": "追いつく作品数をアイコンに表示",
+  "settings.catchUpBadge.help": "SyncKai のアイコンに、未視聴の話がある作品の数を表示"
 }

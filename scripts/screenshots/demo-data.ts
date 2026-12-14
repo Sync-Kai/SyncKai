@@ -539,6 +539,7 @@ export function demoChrome(locale: Locale, scenario: Scenario, now: number = Dat
     preferredPlayer: 'crunchyroll',
     entryService: 'anilist',
     ratingPrompt: true,
+    catchUpBadge: true,
     airingAlerts: true,
     airingDelayHours: 0,
     language: locale,

@@ -303,7 +303,11 @@ chrome.runtime.onInstalled.addListener((): void => {
 // ─── Alertes de nouveaux épisodes ──────────────────────────────────────────
 
 chrome.alarms.onAlarm.addListener((alarm): void => {
-  if (alarm.name === AIRING_ALARM) afterI18n(handleAiringAlarm);
+  if (alarm.name === AIRING_ALARM) {
+    afterI18n(handleAiringAlarm);
+    // Vérification horaire : un épisode sorti entre-temps change le compteur des séries à rattraper
+    void refreshReviewBadge().catch(() => undefined);
+  }
   // Passe quotidienne des suites (PERF-04) : même écouteur, reprogrammée par checkSequels
   else if (alarm.name === SEQUEL_ALARM) afterI18n(() => checkSequels());
 });

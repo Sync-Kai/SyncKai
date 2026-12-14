@@ -1461,5 +1461,7 @@
   "stats.rewatched_one": "{count} powtórka",
   "stats.rewatched_few": "{count} powtórki",
   "stats.rewatched_many": "{count} powtórek",
-  "stats.rewatched_other": "{count} powtórki"
+  "stats.rewatched_other": "{count} powtórki",
+  "settings.catchUpBadge.label": "Serie do nadrobienia na ikonie",
+  "settings.catchUpBadge.help": "Ikona SyncKai pokazuje, ile serii ma odcinki do nadrobienia"
 }

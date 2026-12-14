@@ -1293,5 +1293,7 @@
   "stats.decades": "Decenni",
   "stats.decade": "anni {decade}",
   "stats.rewatched_one": "{count} rewatch",
-  "stats.rewatched_other": "{count} rewatch"
+  "stats.rewatched_other": "{count} rewatch",
+  "settings.catchUpBadge.label": "Serie da recuperare sull’icona",
+  "settings.catchUpBadge.help": "L’icona di SyncKai mostra quante serie hanno episodi da recuperare"
 }

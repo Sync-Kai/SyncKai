@@ -9,6 +9,7 @@ import type { SequelCheckResult } from '../../shared/sequels';
 import { formatRelativeTime } from '../../shared/watching';
 import { AIRING_DELAYS, type AiringDelayHours } from '../../shared/engagement.types';
 import { createLogger } from '../../browser/logger';
+import { refreshReviewBadge } from '../../browser/badge';
 import { sendMessage } from '../../protocol/messages';
 import { updateSequels } from '../sequel-actions';
 import { callWorker } from '../worker-call';
@@ -225,6 +226,17 @@ export function NotificationsPage({ ctx, check, sequelCheck }: NotificationsPage
             description={t('settings.ratingPrompt.help')}
             toggle={{ checked: s.ratingPrompt, onChange: (checked) => void ctx.update({ ratingPrompt: checked }) }}
             focusKey="sk-rating"
+            divider
+          />
+          <SettingsRow
+            title={t('settings.catchUpBadge.label')}
+            description={t('settings.catchUpBadge.help')}
+            toggle={{
+              checked: s.catchUpBadge,
+              // Badge mis à jour tout de suite (pas d'écouteur de stockage dans le service worker)
+              onChange: (checked) => void ctx.update({ catchUpBadge: checked }).then(refreshReviewBadge).catch((error: unknown) => log.warn('Badge non mis à jour :', error)),
+            }}
+            focusKey="sk-catch-up-badge"
             divider
           />
         </SettingsCard>

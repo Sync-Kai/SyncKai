@@ -1293,5 +1293,7 @@
   "stats.decades": "Jahrzehnte",
   "stats.decade": "{decade}er-Jahre",
   "stats.rewatched_one": "{count}× erneut geschaut",
-  "stats.rewatched_other": "{count}× erneut geschaut"
+  "stats.rewatched_other": "{count}× erneut geschaut",
+  "settings.catchUpBadge.label": "Nachzuholende Serien am Symbol",
+  "settings.catchUpBadge.help": "Das SyncKai-Symbol zeigt, wie viele Serien noch Folgen nachzuholen haben"
 }
