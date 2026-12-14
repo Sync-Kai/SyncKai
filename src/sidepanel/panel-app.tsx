@@ -53,6 +53,8 @@ export interface PanelAppProps {
   /** « Activer {plateforme} » : demande d'accès envoyée dans le clic */
   onEnablePlatform: (platform: StreamingPlatform) => void;
   onOpenPlatformsSettings: () => void;
+  /** Bouton « Fermer » de l'en-tête : ferme le panneau */
+  onClose: () => void;
 }
 
 const GEAR =
@@ -60,6 +62,14 @@ const GEAR =
 
 /** Id du panneau d'un onglet (tests et `aria-controls`) */
 export const tabPanelId = (tab: PanelTab): string => `sk-tabpanel-${tab}`;
+
+function CloseButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" class={GEAR} aria-label={t('common.close')} title={t('common.close')} data-focus="close-panel" onClick={onClick}>
+      <Icon name="close" class="size-4" />
+    </button>
+  );
+}
 
 function GearButton({ pressed, onClick, gear }: { pressed: boolean; onClick: () => void; gear: RefObject<HTMLButtonElement | null> }) {
   return (
@@ -140,6 +150,7 @@ export function PanelApp(props: PanelAppProps) {
           </div>
         )}
         <GearButton pressed={settings} onClick={props.onToggleSettings} gear={gear} />
+        <CloseButton onClick={props.onClose} />
       </header>
       {shown !== null && (
         <section
