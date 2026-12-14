@@ -37,6 +37,14 @@ export function closeSidePanel(windowId: number): void {
   });
 }
 
+/** Bouton « Fermer » du panneau : ferme le panneau de sa propre fenêtre */
+export function closeCurrentPanel(): void {
+  chrome.windows.getCurrent().then(
+    (current) => (current.id === undefined ? window.close() : closeSidePanel(current.id)),
+    () => window.close(),
+  );
+}
+
 /**
  * À appeler dès le chargement du panneau (Chrome seulement : Firefox bascule sa barre latérale lui-même).
  * Fenêtre du panneau : `windows.getCurrent()`, la fenêtre qui héberge la page.

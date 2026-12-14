@@ -25,7 +25,7 @@ import { agendaSnapshot, type AgendaSnapshot } from '../ui/components/agenda';
 import { createAgendaController, type AgendaController } from '../ui/agenda-controller';
 import { mountPanelApp, type PanelShellState } from './panel-app';
 import { watchPanelContext, type PanelContext } from './presence';
-import { listenPanelToggle } from './toggle';
+import { closeCurrentPanel, listenPanelToggle } from './toggle';
 import { consumeReopenRequest, loadOrReload } from '../ui/lazy-module';
 import { followPageContext, initialPanelTab, PANEL_LAST_TAB_KEY, type PanelTab } from './tabs';
 
@@ -343,6 +343,7 @@ async function main(): Promise<void> {
       onToggleSettings: toggleSettings,
       onEnablePlatform: enablePlatform,
       onOpenPlatformsSettings: () => setSettingsOpen(true, 'platforms'),
+      onClose: closeCurrentPanel,
     });
   }
   // Panneau rechargé parce que le module des Réglages manquait (lazy-module.ts) : Réglages rouverts
