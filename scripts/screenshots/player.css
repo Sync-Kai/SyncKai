@@ -153,14 +153,6 @@ body {
   flex: 1;
 }
 
-/* Lecture en cours (capture du panneau latéral) : scène sans générique, moins assombrie */
-.watch .credits {
-  display: none;
-}
-.watch .dim {
-  opacity: 0.35;
-}
-
 /* Bulle seule (`layer=toast`) : ni lecteur ni fond, la composition la pose par-dessus la carte du lecteur */
 .toast-only,
 .toast-only body {

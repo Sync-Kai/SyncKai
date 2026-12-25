@@ -1,5 +1,4 @@
-// Lecteur simulé + VRAIE bulle de la page (src/content/ui) : résultat de synchro ou note de fin de série ;
-// `kind=watch` : lecture en cours, sans bulle (scène de la capture du panneau latéral).
+// Lecteur simulé + VRAIE bulle de la page (src/content/ui) : résultat de synchro ou note de fin de série.
 // `layer` : `all` (lecteur et bulle), `scene` (lecteur seul), `toast` (bulle seule, en bas à gauche, fond transparent :
 // posée par-dessus le lecteur, elle peut déborder de sa carte).
 import { initI18n } from '../../src/i18n';
@@ -11,8 +10,8 @@ import { demoChrome } from './demo-data';
 import { installChromeMock } from './mock-chrome';
 import { loadedLocaleParam, markReady, param, waitFor, type StoreLocale } from './params';
 
-type Kind = 'sync' | 'rate' | 'watch';
-const KINDS: readonly Kind[] = ['sync', 'rate', 'watch'];
+type Kind = 'sync' | 'rate';
+const KINDS: readonly Kind[] = ['sync', 'rate'];
 const kind: Kind = KINDS.find((k) => k === param('kind')) ?? 'sync';
 type Layer = 'all' | 'scene' | 'toast';
 const LAYERS: readonly Layer[] = ['all', 'scene', 'toast'];
@@ -41,8 +40,7 @@ installChromeMock({
 await initI18n();
 
 function fillScene(): void {
-  // `label` : titre de l'épisode en lecture (scène du panneau des captures du Store)
-  const ep = kind === 'sync' ? `Dandadan · S2 E8` : kind === 'watch' ? (param('label') ?? `Frieren · E27`) : `Frieren · E28`;
+  const ep = kind === 'sync' ? `Dandadan · S2 E8` : `Frieren · E28`;
   const epTitle = document.querySelector('#ep-title');
   if (epTitle) epTitle.textContent = ep;
   const title = document.querySelector('#credits-title');
@@ -57,11 +55,10 @@ function fillScene(): void {
     }),
   );
   const time = document.querySelector('#time');
-  const TIMES: Record<Kind, [string, string]> = { sync: ['21:52 / 23:40', '92.4%'], rate: ['22:31 / 23:40', '95.1%'], watch: ['19:20 / 23:40', '81.7%'] };
+  const TIMES: Record<Kind, [string, string]> = { sync: ['21:52 / 23:40', '92.4%'], rate: ['22:31 / 23:40', '95.1%'] };
   const [clock, progress] = TIMES[kind];
   if (time) time.textContent = clock;
   document.documentElement.style.setProperty('--progress', progress);
-  document.documentElement.classList.toggle('watch', kind === 'watch');
 }
 
 fillScene();
@@ -88,7 +85,9 @@ async function showBubble(): Promise<void> {
   // Bulle seule : collée au coin bas gauche de la page (sa hauteur varie avec la langue), que l'iframe de la composition
   // place où il faut
   if (layer === 'toast' && shadow) shadow.append(Object.assign(document.createElement('style'), { textContent: '.toast { top: auto !important; bottom: 0 !important; right: auto !important; left: 0 !important; }' }));
-  await waitFor(() => shadow?.querySelector('.toast.visible'));
+  const toast = await waitFor(() => shadow?.querySelector('.toast.visible'));
+  // Apparition terminée : la capture prise trop tôt montre une bulle à demi transparente
+  await Promise.all(toast.getAnimations().map((animation) => animation.finished));
 
   if (kind === 'rate' && shadow) {
     // Survol de la 9e étoile (moitié droite = 9/10) : aperçu de la note comme sous la souris
@@ -99,6 +98,6 @@ async function showBubble(): Promise<void> {
   document.documentElement.dataset.toastTitle = shadow?.querySelector('.title')?.textContent ?? '';
 }
 
-// Lecture en cours (`watch`) ou lecteur seul (`scene`) : pas de bulle
-if (kind !== 'watch' && layer !== 'scene') await showBubble();
+// Lecteur seul (`scene`) : pas de bulle
+if (layer !== 'scene') await showBubble();
 await markReady();

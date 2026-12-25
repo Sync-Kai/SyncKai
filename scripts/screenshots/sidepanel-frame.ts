@@ -60,7 +60,8 @@ if (tab === 'nowPlaying') {
     document.querySelector<HTMLElement>('[data-focus="order-more"]')?.click();
     await waitFor(() => !document.querySelector('[data-focus="order-more"]'));
     const panel = document.querySelector<HTMLElement>('[role="tabpanel"]');
-    if (panel) panel.scrollTop += Math.max(0, header.getBoundingClientRect().top - panel.getBoundingClientRect().top - 10);
+    // Rectangles mesurés après agrandissement, défilement compté avant
+    if (panel) panel.scrollTop += Math.max(0, (header.getBoundingClientRect().top - panel.getBoundingClientRect().top) / zoom - 10);
   }
 } else {
   await waitFor(() => document.querySelector('[data-focus^="agenda-open-"]'));

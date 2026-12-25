@@ -41,7 +41,7 @@ Fill in the **Store listing** and **Privacy** tabs with:
 | *Graphic assets › Small promo tile* (440×280) | `docs/store/promo-440x280.png` | not localizable |
 | *Graphic assets › Marquee promo tile* (1400×560) | `docs/store/promo-1400x560.png` | not localizable (English) |
 
-Screenshots and the marquee tile are regenerated with `npm run screenshots` (the popup version is read from `manifest.json`: rerun after every version bump).
+Screenshots and promo tiles are regenerated with `npm run screenshots` (rerun when the interface they show changes).
 
 - **Privacy policy URL**: `https://github.com/Sync-Kai/SyncKai/blob/main/PRIVACY.md`
 - Declare the data handled (Privacy tab) in line with `PRIVACY.md` and check the usual certifications (no sale of data, no use outside the feature).

@@ -1,214 +1,117 @@
-// Composition d'une capture 1280×800 (ou de la tuile promo 1400×560, `?shot=marquee`), direction C « Duo / éditorial » :
-// dos avec kana, colonne de texte, vraie UI (popup, panneau, page d'import, bulle sur lecteur) en carte flottante.
-import { kai } from '../../src/ui/icons';
-import { PLATFORMS } from '../../src/platforms/registry';
-import { CAPTIONS, KANA, MARQUEE, SHOT_IDS } from './captions';
+// Composition d'une capture 1280×800 (`?shot=1…5`) ou d'une tuile promo (`?shot=marquee|small`), style « Ciel » : un
+// dégradé, une phrase et la vraie UI (popup, panneau, bulle sur lecteur) recadrée sur ce que l'image montre.
+import { CAPTIONS, SHOT_IDS, TILE_TITLE, TILES, type ShotId, type TileId } from './captions';
 import { localeParam, markReady, param, waitFor } from './params';
 
-const marquee = param('shot') === 'marquee';
-const shot = SHOT_IDS.find((s) => String(s) === param('shot')) ?? 1;
-// La tuile promo n'est pas localisable sur le Store : toujours en anglais
-const locale = marquee ? 'en' : localeParam();
+const tile = (Object.keys(TILES) as TileId[]).find((id) => id === param('shot'));
+const shot: ShotId | TileId = tile ?? SHOT_IDS.find((id) => String(id) === param('shot')) ?? 1;
+const locale = tile ? 'en' : localeParam();
 const canvas = document.querySelector<HTMLElement>('#canvas');
 if (!canvas) throw new Error('#canvas introuvable');
 document.documentElement.lang = locale;
-
-const POPUP = { width: 496, height: 600 };
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, style: Partial<CSSStyleDeclaration> = {}): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  Object.assign(node.style, style);
-  return node;
-}
+document.documentElement.dataset.shot = String(shot);
 
 const px = (n: number): string => `${n}px`;
 
-/** Boîte positionnée : gauche, haut, largeur, hauteur */
-interface Box {
-  left: number;
-  top: number;
+/** Largeur commune des cartes d'interface */
+const WIDTH = 668;
+
+interface View {
+  src: string;
+  /** Page avant agrandissement, en px CSS */
   width: number;
   height: number;
+  zoom: number;
+  radius?: number;
+  /** Ce que l'image montre : la carte s'ajuste à ces éléments de la page rendue, quelle que soit la langue */
+  show: (page: Document) => Iterable<Element | null | undefined>;
+  /** Marge gardée autour, en px CSS de la page */
+  pad?: { x: number; y: number };
 }
 
-const place = (box: Box): Partial<CSSStyleDeclaration> => ({ left: px(box.left), top: px(box.top), width: px(box.width), height: px(box.height) });
+/** Recadrages à faire une fois les pages rendues */
+const crops: (() => void)[] = [];
 
-/** Dos : kana vertical en filigrane, coupé par le bord gauche, et filet qui le sépare de la colonne de texte */
-function spine(kana: string): HTMLElement[] {
-  const box = el('div', 'spine');
-  box.setAttribute('aria-hidden', 'true');
-  const text = el('div', 'spine-kana');
-  text.textContent = kana;
-  box.append(text);
-  return [box, el('div', 'spine-rule')];
-}
-
-/** Surface de droite et disque derrière l'UI ; `discTop` : disque remonté (et rogné par le haut) */
-function stage(discTop?: number): HTMLElement[] {
-  return [el('div', 'stage'), el('div', 'disc', discTop === undefined ? {} : { top: px(discTop) })];
-}
-
-/** Lockup : Kai, « SyncKai », kana de la marque */
-function lockup(): HTMLElement {
-  const box = el('div', 'lockup');
-  const name = el('span', 'lockup-name');
-  name.textContent = 'SyncKai';
-  const kana = el('span', 'lockup-kana');
-  kana.textContent = 'シンカイ';
-  box.append(kai('', { size: 'small', expression: 'happy' }), name, kana);
-  return box;
-}
-
-/** Titre : `\n` = retour à la ligne, `*mot*` = mise en valeur (peut couvrir un retour à la ligne) */
-function headline(text: string): HTMLElement {
-  const h1 = el('h1', 'headline');
-  text.split(/(\*[^*]+\*)/).forEach((part) => {
-    if (!part) return;
-    const accent = part.startsWith('*');
-    const target = accent ? el('span', 'accent') : h1;
-    (accent ? part.slice(1, -1) : part).split('\n').forEach((line, i) => {
-      if (i > 0) target.append(document.createElement('br'));
-      if (line) target.append(line);
-    });
-    if (accent) h1.append(target);
+function view({ src, width, height, zoom, radius = 26, show, pad = { x: 0, y: 0 } }: View): HTMLElement {
+  const box = Object.assign(document.createElement('div'), { className: 'view' });
+  const iframe = Object.assign(document.createElement('iframe'), { src });
+  const size = { width: px(width * zoom), height: px(height * zoom) };
+  Object.assign(iframe.style, size);
+  // Page entière jusqu'au recadrage : dans une carte vide, les jaquettes `loading="lazy"` ne se chargent jamais
+  Object.assign(box.style, size, { borderRadius: px(radius) });
+  box.append(iframe);
+  crops.push(() => {
+    const page = iframe.contentDocument;
+    const rects = page ? [...show(page)].map((node) => node?.getBoundingClientRect()) : [];
+    const found = rects.filter((rect) => rect !== undefined);
+    if (!found.length || found.length < rects.length) throw new Error(`Élément à cadrer introuvable : ${src}`);
+    const left = Math.round(Math.min(...found.map((rect) => rect.left)) - pad.x * zoom);
+    const top = Math.round(Math.min(...found.map((rect) => rect.top)) - pad.y * zoom);
+    const right = Math.round(Math.max(...found.map((rect) => rect.right)) + pad.x * zoom);
+    const bottom = Math.round(Math.max(...found.map((rect) => rect.bottom)) + pad.y * zoom);
+    Object.assign(iframe.style, { left: px(-left), top: px(-top) });
+    Object.assign(box.style, { width: px(right - left), height: px(bottom - top) });
   });
-  return h1;
-}
-
-/** Colonne de texte : surtitre + kana sakura, titre, filet, sous-titre */
-function copy(text: { eyebrow: string; kana: string; title: string; sub: string }): HTMLElement {
-  const box = el('div', 'copy');
-  const eyebrow = el('div', 'eyebrow');
-  const label = el('span', '');
-  label.textContent = text.eyebrow;
-  const kana = el('span', 'eyebrow-kana');
-  kana.textContent = text.kana;
-  eyebrow.append(label, kana);
-  const sub = el('p', 'sub');
-  sub.textContent = text.sub;
-  box.append(eyebrow, headline(text.title), el('div', 'rule'), sub);
   return box;
 }
 
-const ARROW =
-  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#b3a9c9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+const popup = (scenario: 'foryou' | 'stats', zoom: number): Pick<View, 'src' | 'width' | 'height' | 'zoom'> => ({ src: `./popup.html?locale=${locale}&scenario=${scenario}&zoom=${zoom}`, width: 496, height: 600, zoom });
+const panel = (query: string, width: number, height: number, zoom: number): Pick<View, 'src' | 'width' | 'height' | 'zoom'> => ({ src: `./sidepanel.html?locale=${locale}&${query}&zoom=${zoom}`, width, height, zoom });
 
-/** Rangée de logos : les cinq plateformes → AniList / MyAnimeList (public/brands) */
-function serviceFlow(): HTMLElement {
-  const row = el('div', 'services');
-  const logo = (src: string, alt: string): HTMLImageElement => Object.assign(el('img', ''), { src, alt });
-  row.append(...(['crunchyroll', 'adn', 'netflix', 'disney', 'prime'] as const).map((p) => logo(PLATFORMS[p].icon, PLATFORMS[p].label)));
-  row.insertAdjacentHTML('beforeend', ARROW);
-  row.append(logo('/brands/anilist.png', 'AniList'), logo('/brands/myanimelist.svg', 'MyAnimeList'));
-  return row;
+/** Lecteur au générique, bulle de synchro posée au-dessus */
+function sync(zoom: number): HTMLElement[] {
+  const player = Object.assign(document.createElement('div'), { className: 'view player' });
+  const scene = Object.assign(document.createElement('iframe'), { src: `./player.html?locale=${locale}&kind=sync&layer=scene` });
+  Object.assign(scene.style, { width: px(960), height: px(540) });
+  player.append(scene);
+  const bubble = view({
+    src: `./player.html?locale=${locale}&kind=sync&layer=toast&toastZoom=${zoom}`,
+    width: 400,
+    height: 200,
+    zoom,
+    radius: 16 * zoom,
+    show: (page) => [[...page.body.children].find((node) => node.shadowRoot)?.shadowRoot?.querySelector('.toast')],
+  });
+  return [player, bubble];
 }
 
-function frame(src: string, width: number, height: number): HTMLIFrameElement {
-  const iframe = el('iframe', 'frame', { width: px(width), height: px(height) });
-  iframe.src = src;
-  return iframe;
+function icon(): HTMLElement {
+  return Object.assign(document.createElement('img'), { className: 'icon', src: '../../assets/brand/kai-icon.svg', alt: '' });
 }
 
-/** Carte flottante (coins arrondis, ombre douce) contenant une vraie page de l'extension */
-function card(box: Box, src: string, variant = ''): HTMLElement {
-  const node = el('div', `card ${variant}`.trim(), place(box));
-  node.append(frame(src, box.width, box.height));
-  return node;
-}
-
-const popupSrc = (scenario: string, zoom: number): string => `./popup.html?locale=${locale}&scenario=${scenario}&zoom=${zoom}`;
-const panelSrc = (tab: 'nowPlaying' | 'agenda', zoom: number, extra = ''): string => `./sidepanel.html?locale=${locale}&tab=${tab}&zoom=${zoom}${extra}`;
-
-/** Iframe de la bulle : la bulle s'y place en bas à gauche (player-frame.ts, `layer=toast`), le reste est transparent */
-const BUBBLE = { width: 487, height: 230 };
-
-/**
- * Capture 1 : lecteur au générique, bulle de synchro (×1,6) posée au-dessus, débordant de son coin haut droit ; le bas
- * de la bulle reste juste au-dessus du titre du lecteur, quelle que soit sa hauteur (ligne repliée en allemand)
- */
-function syncScene(): HTMLElement[] {
-  const player: Box = { left: 636, top: 326, width: 560, height: 315 };
-  const bubble = el('iframe', 'bubble', place({ left: 1232 - BUBBLE.width, top: player.top + 8 - BUBBLE.height, ...BUBBLE }));
-  bubble.src = `./player.html?locale=${locale}&kind=sync&layer=toast&toastZoom=1.6`;
-  return [card(player, `./player.html?locale=${locale}&kind=sync&layer=scene`, 'player'), bubble];
-}
-
-/** « En lecture » sur la vraie franchise Mushoku Tensei (saison 3, épisode 9), ordre de visionnage déplié : capture 2 et tuile promo */
-const MUSHOKU_ORDER = '&demo=mushoku&reveal=order';
-const MUSHOKU_LABEL = 'Mushoku Tensei · S3 E9';
-
-/** Capture 2 : lecteur (lecture en cours) en arrière-plan, panneau latéral « En lecture » devant, ordre de visionnage déplié */
-function watchOrderScene(): HTMLElement[] {
-  const player: Box = { left: 636, top: 56, width: 540, height: 304 };
-  // Hauteur réglée pour que le pied du panneau couvre la section suivante sous « Dans le même esprit » (aucun titre coupé)
-  const panel: Box = { left: 812, top: 40, width: 424, height: 696 };
-  return [card(player, `./player.html?locale=${locale}&kind=watch&layer=scene&label=${encodeURIComponent(MUSHOKU_LABEL)}`, 'player'), card(panel, panelSrc('nowPlaying', 1, MUSHOKU_ORDER), 'panel')];
-}
-
-/** Capture 4 : panneau latéral seul, onglet « Agenda », vue « Annoncées », agrandi ×1,25 */
-function announcedScene(): HTMLElement[] {
-  const zoom = 1.25;
-  // 432 px CSS : les trois onglets du panneau sans points de suspension, même en allemand
-  const width = Math.round(432 * zoom);
-  // Hauteur réglée pour que le pied du panneau tombe entre deux lignes (aucune ligne coupée)
-  const height = 632;
-  const panel: Box = { left: 610 + (670 - width) / 2, top: (800 - height) / 2, width, height };
-  return [card(panel, panelSrc('agenda', zoom, '&view=announced'), 'panel')];
-}
-
-/** Captures 3 et 5 : popup (« Pour toi », « Stats ») agrandi ×1,2 */
-function popupScene(scenario: 'foryou' | 'stats'): HTMLElement[] {
-  const zoom = 1.2;
-  const width = POPUP.width * zoom;
-  const height = POPUP.height * zoom;
-  return [card({ left: 610 + (670 - width) / 2, top: (800 - height) / 2, width, height }, popupSrc(scenario, zoom))];
-}
-
-/**
- * Tuile promo 1400×560 : dos et texte à gauche, popup (rail, « Stats » : données du seul compte fictif) et panneau
- * (« En lecture » sur Mushoku Tensei, ordre de visionnage déplié) à droite, rognés en bas ; panneau de 400 px : ses trois
- * onglets sans points de suspension
- */
-function marqueeParts(): HTMLElement[] {
-  document.documentElement.classList.add('marquee');
-  const popup = card({ left: 736, top: 44, width: POPUP.width, height: POPUP.height }, popupSrc('stats', 1));
-  const panelWidth = 400;
-  const panel = card({ left: MARQUEE.width - 48 - panelWidth, top: 96, width: panelWidth, height: MARQUEE.height - 96 + 40 }, panelSrc('nowPlaying', 1, MUSHOKU_ORDER), 'panel');
-  return [...stage(), ...spine(MARQUEE.kana), lockup(), copy(MARQUEE), serviceFlow(), popup, panel];
-}
-
-function shotParts(): HTMLElement[] {
-  const caption = CAPTIONS[locale][shot];
-  const kana = KANA[shot];
-  const left = [...spine(kana), lockup(), copy({ ...caption, kana }), serviceFlow()];
+function scene(): HTMLElement[] {
   switch (shot) {
     case 1:
-      return [...stage(), ...left, ...syncScene()];
+      return sync(2.73);
     case 2:
-      return [...stage(), ...left, ...watchOrderScene()];
+      // Vraie franchise Mushoku Tensei, jusqu'à la saison en cours
+      return [view({ ...panel('tab=nowPlaying&demo=mushoku&reveal=order', 424, 696, WIDTH / 398), show: (page) => [...page.querySelectorAll('[data-order-row]')].slice(0, 6), pad: { x: 12, y: 4 } })];
     case 3:
-      return [...stage(), ...left, ...popupScene('foryou')];
+      return [view({ ...popup('foryou', WIDTH / 408), show: (page) => [page.querySelector('[data-reco]')] })];
     case 4:
-      // Panneau presque pleine hauteur : disque remonté, rogné par le haut
-      return [...stage(-120), ...left, ...announcedScene()];
+      // Les deux premières saisons annoncées
+      return [view({ ...panel('tab=agenda&view=announced', 432, 620, WIDTH / 424), show: (page) => [...page.querySelectorAll('[data-sequel-group]')].slice(0, 2), pad: { x: 8, y: 6 } })];
     case 5:
-      return [...stage(), ...left, ...popupScene('stats')];
+      return [view({ ...popup('stats', WIDTH / 424), show: (page) => [page.querySelector('[data-activity-episodes]')?.closest('.rounded-card'), page.querySelector('[data-stats]')], pad: { x: 8, y: 8 } })];
+    case 'marquee':
+      return sync(2.2);
+    case 'small':
+      return [icon()];
   }
 }
 
-canvas.append(...(marquee ? marqueeParts() : shotParts()));
+const title = Object.assign(document.createElement('h1'), { className: 'headline', textContent: tile ? TILE_TITLE : CAPTIONS[locale][shot as ShotId] });
+canvas.append(...scene(), title);
 
-// Prêt quand chaque iframe a terminé son rendu
-await Promise.all(
-  [...document.querySelectorAll('iframe')].map((iframe) =>
-    waitFor(() => iframe.contentDocument?.documentElement?.dataset.ready === '1', 20_000),
-  ),
-);
+await Promise.all([...document.querySelectorAll('iframe')].map((iframe) => waitFor(() => iframe.contentDocument?.documentElement?.dataset.ready === '1', 20_000)));
+crops.forEach((crop) => crop());
 
-// Retours à la ligne voulus : une ligne de titre qui déborde de la colonne est une erreur (relevée par capture.ts),
-// mesurée une fois les polices chargées
+// Aucune ligne du titre ne touche l'interface ni ne sort de l'image (relevé par capture.ts), polices chargées
 await document.fonts.ready;
-const title = document.querySelector<HTMLElement>('.headline');
-if (title && title.scrollWidth > title.clientWidth) console.error(`Titre trop large (${title.scrollWidth} px > ${title.clientWidth} px) : ${title.innerText}`);
+const range = document.createRange();
+range.selectNodeContents(title);
+const cards = [...document.querySelectorAll('.view')].map((node) => node.getBoundingClientRect());
+for (const line of range.getClientRects()) {
+  if (line.right > innerWidth - 24 || cards.some((card) => line.right > card.left - 16 && line.bottom > card.top && line.top < card.bottom)) console.error(`Titre trop long : ${title.innerText}`);
+}
 await markReady();
