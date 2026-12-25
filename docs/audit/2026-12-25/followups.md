@@ -20,6 +20,10 @@ Branch `bugfix/audit-2.6.0`, from `develop` at `330b1b1`. Every code fix had a t
 
 AniList, MyAnimeList and Netflix were simulated in every replay.
 
+## Added after the owner's decision
+
+- **IMP-06** (feat(import): leave dropped and paused series unchecked and show their status): unchecked as soon as ONE of the services to write has the series dropped or on hold, where the finding proposed « only updates »: with AniList dropped and MyAnimeList watching, importing would still have put it back to Watching on AniList. *Check all* takes it. The import itself is unchanged.
+
 ## Differences from the proposed fixes
 
 - **IMP-02**: a series that alone keeps answering 5xx is counted as ignored and the reading goes on; two in a row, or no season read at all, end it with the network message.
@@ -34,6 +38,5 @@ AniList, MyAnimeList and Netflix were simulated in every replay.
 ## Owner
 
 - Real sites: whole Netflix import (page, then file) on Chrome and Firefox, an episode finished during an import, the Netflix tab closed while reading, the ✕ button of the panel, a click on a release alert with the browser minimised (Windows), Disney+ (CNT-01).
-- Decision on IMP-06: series dropped or on hold unchecked by default in the import preview.
 - `main` has no protection rule on GitHub (*Settings › Rules*).
 - Chrome Web Store › Privacy: paste the `alarms` and `storage` blocks of `docs/store/permissions.md` before the tag.
