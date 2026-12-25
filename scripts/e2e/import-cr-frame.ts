@@ -326,9 +326,9 @@ installChromeMock({
       return { ok: true, data: job };
     },
     NETFLIX_IMPORT_TITLES: (payload) => {
-      // Lecture figée sur le filtre AniList : 40 titres sur 41 vérifiés
+      // Lecture figée sur le filtre AniList : 40 titres sur 41 vérifiés (10 lots de NETFLIX_TITLES_PER_REQUEST = 4)
       titleBatches++;
-      if (historyMode === 'hold' && titleBatches > 4) return new Promise(() => undefined);
+      if (historyMode === 'hold' && titleBatches > 10) return new Promise(() => undefined);
       const titles = isRecord(payload) && Array.isArray(payload.titles) ? payload.titles.filter((title): title is string => typeof title === 'string') : [];
       return { ok: true, data: titles.map((title) => ({ title, showIds: NETFLIX_LINKS[title] ?? [], titleMatch: NETFLIX_TITLE_ONLY.includes(title), titleEntries: [] })) };
     },

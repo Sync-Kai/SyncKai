@@ -285,9 +285,9 @@ describe('page d’import, historique Netflix (bout en bout)', () => {
     // 20 lignes au chargement, puis 2 clics sur « Voir plus » (40, puis 45 : plus de bouton)
     expect(await page.evaluate(() => window.__e2eNetflix?.clicks)).toBe(2);
     const messages = (await trace(page)).messages;
-    // 41 titres distincts, 10 par message (une requête AniList chacun)
+    // 41 titres distincts, 4 par message (NETFLIX_TITLES_PER_REQUEST, une requête AniList chacun)
     const batches = messages.filter((m) => m.type === 'NETFLIX_IMPORT_TITLES').map((m) => (m.payload as { titles: string[] }).titles);
-    expect(batches.map((titles) => titles.length)).toEqual([10, 10, 10, 10, 1]);
+    expect(batches.map((titles) => titles.length)).toEqual([...Array.from({ length: 10 }, () => 4), 1]);
     expect(batches[0]?.slice(0, 4)).toEqual(['Ranma ½', 'One Piece', 'Mercredi', 'Le Voyage de Chihiro']);
     const analyze = messages.find((m) => m.type === 'CR_IMPORT_ANALYZE');
     expect(analyze?.payload).toMatchObject({
@@ -349,7 +349,7 @@ describe('page d’import, historique Netflix (bout en bout)', () => {
     await page.waitForSelector(sel('cr-apply'), { timeout: 20_000 });
     expect(await page.evaluate(() => window.__e2eNetflix?.clicks)).toBe(0);
     const messages = (await trace(page)).messages;
-    expect(messages.filter((m) => m.type === 'NETFLIX_IMPORT_TITLES').map((m) => (m.payload as { titles: string[] }).titles)).toEqual([['Ranma ½', 'One Piece', 'Mercredi', 'Le Voyage de Chihiro', 'Alice in Borderland']]);
+    expect(messages.filter((m) => m.type === 'NETFLIX_IMPORT_TITLES').map((m) => (m.payload as { titles: string[] }).titles)).toEqual([['Ranma ½', 'One Piece', 'Mercredi', 'Le Voyage de Chihiro'], ['Alice in Borderland']]);
     expect(messages.find((m) => m.type === 'CR_IMPORT_ANALYZE')?.payload).toMatchObject({
       platform: 'netflix',
       history: {
