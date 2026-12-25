@@ -344,6 +344,31 @@ describe('panneau latéral (bout en bout)', () => {
     expect(box.width).toBeGreaterThanOrEqual(288);
   });
 
+  it('onglets : à toute largeur, un libellé est affiché en entier ou replié en icône, jamais coupé (« Now play… »)', async () => {
+    const cut: string[] = [];
+    for (const locale of ['en', 'fr', 'de', 'ru'] as const) {
+      const page = await openPanel({ locale, tab: 'agenda' });
+      for (const selected of ['agenda', 'nowPlaying', 'discover']) {
+        await page.locator(`[data-focus="tab-${selected}"]`).click();
+        await page.waitForSelector(`[data-focus="tab-${selected}"][aria-selected="true"]`);
+        for (let width = 320; width <= 520; width += 10) {
+          await page.setViewport({ width, height: 600 });
+          const labels = await page.$$eval('[role="tablist"] [data-focus^="tab-"]', (tabs) =>
+            tabs.map((tab) => {
+              const label = [...tab.querySelectorAll('span')].find((span) => span.textContent !== '') as HTMLElement;
+              const box = label.getBoundingClientRect();
+              // Replié : hors de l'onglet (passé à la ligne, masquée) ou réduit à 1 px (sr-only)
+              const shown = box.width > 1 && box.top < tab.getBoundingClientRect().bottom;
+              return { text: label.textContent, shown, cut: shown && label.scrollWidth > label.clientWidth, on: tab.getAttribute('aria-selected') === 'true' };
+            }),
+          );
+          for (const label of labels) if (label.cut || (label.on && !label.shown)) cut.push(`${locale} ${width} px, ${selected} : ${label.text}`);
+        }
+      }
+    }
+    expect(cut).toEqual([]);
+  });
+
   it('barre d’état : clic sur la synchro → popup ouvert sur Activité (demande dans storage.session), × marque la synchro vue', async () => {
     const page = await openPanel({ tab: 'agenda', popup: 'open' });
     await page.waitForSelector('button[data-focus="footer-synced"]');
