@@ -23,13 +23,22 @@ export interface StepAlert {
 
 /**
  * Rythme mesuré de la phase Netflix en cours (temps restant) : heure et `done` au début de la phase, progressions de `done`
- * reçues depuis, heure de la dernière progression
+ * reçues depuis, heure de la dernière progression ; `samples` (titres seulement) : progressions de la dernière minute,
+ * précédées de la dernière d'avant
  */
 export interface PhasePace {
   startAt: number;
   startDone: number;
   updates: number;
   at: number;
+  samples?: PaceSample[];
+}
+
+/** `rate` : titres par ms sur la minute qui finit à cette progression ; null : moins d'une minute mesurée */
+export interface PaceSample {
+  at: number;
+  done: number;
+  rate: number | null;
 }
 
 /** Lecture en cours : progression de la source (voir sources/source.ts) ; Netflix garde les lignes et titres déjà lus, et le rythme de la phase */

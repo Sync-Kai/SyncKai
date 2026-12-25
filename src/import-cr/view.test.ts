@@ -152,7 +152,7 @@ describe('page d’import : tâche de fond (analyse, import)', () => {
     expect(analyzeEnd(analyze({ status: 'cancelled' }))).toEqual({ tone: 'warn', text: t('crImport.analyze.cancelled') });
   });
 
-  // Temps restant : rythme mesuré depuis le début de la phase (titres : paquets de 10 au rythme du quota AniList, ~30 s)
+  // Temps restant : rythme de la dernière minute pour les titres (quota AniList par minute), depuis le début de la phase pour les séries
   const netflixRead = (events: [phase: 'rows' | 'titles' | 'shows', done: number, total: number, at: number][]): Extract<ReadingStep, { kind: 'netflix' }> => {
     let step = readStep(connectStep(), { kind: 'netflix', phase: 'rows', done: 0, total: 0 }, 9, 0);
     for (const [phase, done, total, at] of events) step = readStep(step, { kind: 'netflix', phase, done, total }, 9, at);
@@ -179,8 +179,54 @@ describe('page d’import : tâche de fond (analyse, import)', () => {
   it('temps restant : le second tour du filtre (fichier) continue la même phase, total agrandi', () => {
     // Tour 1 : 40 titres en 120 s ; tour 2 : total porté à 60, `done` inchangé → 20 titres au même rythme
     const round2 = netflixRead([['titles', 0, 40, 0], ['titles', 10, 40, 30_000], ['titles', 20, 40, 60_000], ['titles', 30, 40, 90_000], ['titles', 40, 40, 120_000], ['titles', 40, 60, 121_000]]);
-    expect(eta(round2)).toBeCloseTo(60_500);
+    expect(eta(round2)).toBeCloseTo(60_000);
     expect(round2.pace).toMatchObject({ startAt: 0, startDone: 0 });
+  });
+
+  /**
+   * Titres filtrés au rythme réel d'AniList : paquets de 4 en `batchMs`, `quota` titres d'affilée, puis plus rien jusqu'à
+   * `pauseMs` après le dernier (relevé avec RequestBudget : la minute repart de la dernière réponse) ; [done, heure] de chaque paquet
+   */
+  const quotaPace = (total: number, quota: number, batchMs: number, pauseMs: number): [done: number, at: number][] => {
+    const events: [number, number][] = [];
+    for (let done = 4, at = batchMs; done <= total; done += 4) {
+      events.push([done, at]);
+      at += batchMs + (done % quota === 0 ? pauseMs : 0);
+    }
+    return events;
+  };
+  const etas = (total: number, events: [done: number, at: number][]): { at: number; shown: number | null; left: number }[] => {
+    const end = events.at(-1)?.[1] ?? 0;
+    return events.map(([, at], i) => ({ at, left: end - at, shown: eta(netflixRead([['titles', 0, total, 0], ...events.slice(0, i + 1).map(([done, time]): ['titles', number, number, number] => ['titles', done, total, time])])) }));
+  };
+
+  it('temps restant des titres : rafales du quota AniList (24 titres en 4 s, puis une minute d’attente) : rien avant une minute, puis à 25 % près', () => {
+    // Limite 30 (208 titres, 700 ou 400 ms par paquet ; rafale à chaque minute pleine), limite 90 (400 titres)
+    for (const [total, quota, batchMs, pauseMs] of [[208, 24, 700, 60_000], [208, 24, 400, 60_000], [208, 24, 700, 55_800], [400, 88, 700, 60_000]] as const) {
+      const label = `${total} titres, ${quota} par minute, ${batchMs} ms`;
+      const points = etas(total, quotaPace(total, quota, batchMs, pauseMs));
+      expect(points.filter(({ at, shown }) => at < 60_000 && shown !== null), label).toEqual([]);
+      // Affiché au plus tard à la fin de la 2e rafale, puis à chaque paquet ; dernière minute : « < 1 min » ou « 1 min », sans précision
+      const secondPause = 2 * (quota / 4) * batchMs + pauseMs;
+      const measured = points.filter(({ at, left }) => at >= secondPause && left > 90_000);
+      expect(measured.length, label).toBeGreaterThan(10);
+      const wrong = points.filter(({ at, shown, left }) => left > 90_000 && (shown === null ? at >= secondPause : Math.abs(shown - left) > left / 4));
+      expect(wrong, label).toEqual([]);
+    }
+  });
+
+  it('temps restant des titres : longue attente du quota : jamais infini, négatif ni démesuré ; titres déjà en cache (lecture relancée) : hors du rythme', () => {
+    const burst = (from: number, at: number): [number, number][] => Array.from({ length: 6 }, (_, i) => [from + 4 * (i + 1), at + 700 * (i + 1)]);
+    // Deux rafales, trois minutes sans réponse, puis la suite : 208 titres, au plus ~8 min annoncées
+    const long = etas(208, [...burst(0, 0), ...burst(24, 64_200), ...burst(48, 250_000), ...burst(72, 315_000)]);
+    for (const { shown } of long.slice(12)) expect(shown).toSatisfy((ms) => typeof ms === 'number' && ms > 0 && ms < 20 * 60_000);
+    // 120 titres servis par le cache du service worker en 1 s, puis le quota : rien pendant deux rafales, puis leur rythme (24 titres en 64,2 s)
+    const cached = Array.from({ length: 30 }, (_, i): [number, number] => [4 * (i + 1), 33 * (i + 1)]);
+    const restarted = etas(208, [...cached, ...burst(120, 1_000), ...burst(144, 65_200), [172, 130_100]]);
+    expect(restarted.slice(0, -1).filter(({ shown }) => shown !== null)).toEqual([]);
+    expect(restarted.at(-1)?.shown).toBeCloseTo((36 * 64_200) / 24);
+    // Second tour annoncé après une minute sans progression : pas de chiffre plutôt qu'une division par zéro
+    expect(eta(netflixRead([['titles', 0, 20, 0], ['titles', 4, 20, 1_000], ['titles', 8, 20, 2_000], ['titles', 8, 40, 70_000]]))).toBeNull();
   });
 
   it('temps restant affiché : « < 1 min », sinon minutes entières arrondies au-dessus', () => {

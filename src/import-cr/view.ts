@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import type { CrImportJob, CrImportPlan } from '../shared/cr-import';
 import type { ReadProgress } from './sources/source';
-import type { PageState, PhasePace, PlatformTab, ReadStep, Step } from './state';
+import type { PaceSample, PageState, PhasePace, PlatformTab, ReadStep, Step } from './state';
 
 // Règles d'affichage de la page d'import, sans DOM (testées) : écran montré selon l'état relu (tâche, aperçu, étape),
 // étape de l'indicateur, état de chaque plateforme (tuiles, barre d'action), textes de lecture et d'analyse.
@@ -70,6 +70,15 @@ export function platformStatus(tab: PlatformTab, opening: boolean): PlatformStat
   return opening ? { kind: 'waiting' } : { kind: 'none' };
 }
 
+const MINUTE_MS = 60_000;
+
+/** Progression ajoutée à la dernière minute ; en tête, la dernière d'avant cette minute : base du rythme */
+function addSample(samples: readonly PaceSample[], at: number, done: number): PaceSample[] {
+  const kept = samples.slice(Math.max(0, samples.findLastIndex((sample) => sample.at <= at - MINUTE_MS)));
+  const [base] = kept;
+  return [...kept, { at, done, rate: base && at - base.at >= MINUTE_MS ? (done - base.done) / (at - base.at) : null }];
+}
+
 /**
  * Lecture en cours d'après la progression reçue (à l'heure `now`) ; Netflix garde les lignes chargées, les titres filtrés et
  * le rythme de la phase : même phase → rythme continué (second tour du filtre du fichier compris), sinon mesure reprise
@@ -83,19 +92,35 @@ export function readStep(previous: Step, progress: ReadProgress, tabId: number, 
     before?.pace && before.phase === progress.phase
       ? { ...before.pace, updates: before.pace.updates + (progress.done > before.done ? 1 : 0), at: now }
       : { startAt: now, startDone: progress.done, updates: 0, at: now };
+  if (progress.phase === 'titles') pace.samples = addSample(pace.samples ?? [], now, progress.done);
   return { ...progress, rows, titles, pace, tabId };
 }
 
 /** Progressions à attendre depuis le début de la phase avant d'estimer (titres : après le second paquet) */
 const ETA_MIN_UPDATES = 2;
 
-/** Temps restant estimé (ms) au rythme mesuré depuis le début de la phase ; null : trop tôt, ou tout est lu */
-export function remainingMs(pace: PhasePace, done: number, total: number): number | null {
-  if (done >= total || pace.updates < ETA_MIN_UPDATES || done <= pace.startDone) return null;
-  return ((total - done) * (pace.at - pace.startAt)) / (done - pace.startDone);
+/**
+ * Titres par ms : AniList limite les recherches par minute, elles partent donc par rafales (la minute entière en quelques
+ * secondes, puis une minute d'attente) et la rafale en cours paraît lente. Tant qu'elle n'est pas finie, le rythme mesuré à la
+ * fin de la précédente (la base) sert ; première minute (aucun rythme avant elle) : rien avant d'avoir égalé ses titres.
+ */
+function titlesRate({ startDone }: PhasePace, samples: readonly PaceSample[]): number | null {
+  const base = samples[0];
+  const last = samples.at(-1);
+  if (!base || !last || last.rate === null) return null;
+  if (base.rate !== null) return Math.max(base.rate, last.rate);
+  return last.done - base.done >= base.done - startDone ? last.rate : null;
 }
 
-const MINUTE_MS = 60_000;
+/** Temps restant estimé (ms) au rythme de la dernière minute (titres) ou depuis le début de la phase ; null : trop tôt, ou tout est lu */
+export function remainingMs(pace: PhasePace, done: number, total: number): number | null {
+  if (done >= total || pace.updates < ETA_MIN_UPDATES || done <= pace.startDone) return null;
+  if (pace.samples) {
+    const rate = titlesRate(pace, pace.samples);
+    return rate ? (total - done) / rate : null;
+  }
+  return ((total - done) * (pace.at - pace.startAt)) / (done - pace.startDone);
+}
 
 /** Temps restant affiché : « < 1 min », sinon « ≈ N min » (minutes entières arrondies au-dessus), unités des comptes à rebours */
 export function formatEta(ms: number): string {
