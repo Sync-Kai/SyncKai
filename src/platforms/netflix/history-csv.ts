@@ -68,32 +68,36 @@ export function splitNetflixCsvTitle(title: string): NetflixRowTitle {
   return { series: parts.slice(0, -2).join(': '), season: parts.at(-2) ?? null, episode: parts.at(-1) ?? null };
 }
 
-/** Série vue dans le fichier : son titre est cherché sur AniList (1er tour), le titre entier au 2e tour si c'est peut-être un film */
+/** Titres entiers gardés au plus par série vue avec ses saisons (une recherche AniList chacun) */
+const MAX_FULL_TITLES = 3;
+
+/** Série vue dans le fichier : son titre est cherché sur AniList (1er tour), les titres entiers au 2e tour si ce sont peut-être des films */
 export interface NetflixCsvGroup {
   title: string;
-  /** Vue sur UNE seule ligne à 2 segments : titre entier (film au titre avec « : » ?), sinon null */
-  full: string | null;
+  /** Titres entiers des lignes à 2 segments peut-être des films au titre avec « : » (voir groupNetflixCsvTitles) */
+  full: string[];
   /** Toutes ses lignes ont un épisode (2 segments ou plus) : la recherche de la série ne lit pas les films liés */
   series: boolean;
 }
 
 /**
- * Titres (plus récents d'abord) → séries distinctes (titre normalisé), dans l'ordre du dernier visionnage. Une série vue
- * sur UNE seule ligne à 2 segments est peut-être un film au titre avec « : » (« Demon Slayer: Infinity Castle ») : son
- * titre entier est gardé pour le 2e tour (netflixCsvFullSearches).
+ * Titres (plus récents d'abord) → séries distinctes (titre normalisé), dans l'ordre du dernier visionnage. Une ligne à 2
+ * segments est peut-être un film au titre avec « : » (« Demon Slayer: Infinity Castle ») : son titre entier est gardé pour le
+ * 2e tour (netflixCsvFullSearches) s'il est le seul de sa série, une ligne par visionnage comprise (plusieurs : des
+ * épisodes), ou si d'autres lignes de la série ont une saison (ses épisodes en ont une) : les MAX_FULL_TITLES plus récents.
  */
 export function groupNetflixCsvTitles(titles: readonly string[]): NetflixCsvGroup[] {
-  const groups = new Map<string, { title: string; rows: number; full: string | null; film: boolean }>();
+  const groups = new Map<string, { title: string; full: Map<string, string>; seasons: boolean; film: boolean }>();
   for (const title of titles) {
     const { series, season, episode } = splitNetflixCsvTitle(title);
     const key = titleKey(series);
-    const group = groups.get(key);
-    if (group) {
-      group.rows++;
-      group.film ||= episode === null;
-    } else groups.set(key, { title: series, rows: 1, full: episode !== null && season === null ? clean(title) : null, film: episode === null });
+    const group = groups.get(key) ?? { title: series, full: new Map<string, string>(), seasons: false, film: false };
+    groups.set(key, group);
+    if (episode === null) group.film = true;
+    else if (season !== null) group.seasons = true;
+    else if (!group.full.has(titleKey(title))) group.full.set(titleKey(title), clean(title));
   }
-  return [...groups.values()].map(({ title, rows, full, film }) => ({ title, full: rows === 1 ? full : null, series: !film }));
+  return [...groups.values()].map(({ title, full, seasons, film }) => ({ title, full: seasons || full.size === 1 ? [...full.values()].slice(0, MAX_FULL_TITLES) : [], series: !film }));
 }
 
 /** 1er tour : titres distincts des séries (une recherche AniList chacun), dans l'ordre des séries */
@@ -114,7 +118,8 @@ export function netflixCsvFullSearches(groups: readonly NetflixCsvGroup[], verdi
   const searches = new Map<string, string>();
   for (const { title, full } of groups) {
     const verdict = byKey.get(titleKey(title));
-    if (full && verdict && needsMetadata(verdict) && !byKey.has(titleKey(full))) searches.set(titleKey(full), full);
+    if (!verdict || !needsMetadata(verdict)) continue;
+    for (const film of full) if (!byKey.has(titleKey(film))) searches.set(titleKey(film), film);
   }
   return [...searches.values()];
 }
@@ -133,8 +138,8 @@ export function netflixCsvShows(groups: readonly NetflixCsvGroup[], verdicts: re
   let unlinked = 0;
   let ignored = 0;
   for (const group of groups) {
-    // Première recherche = la série ; la suivante, le titre entier (film possible), sans verdict s'il n'a pas été cherché
-    const searches = group.full ? [group.title, group.full] : [group.title];
+    // Première recherche = la série ; les suivantes, les titres entiers (films possibles), sans verdict s'ils n'ont pas été cherchés
+    const searches = [group.title, ...group.full];
     const found = searches.flatMap((search) => byKey.get(titleKey(search)) ?? []);
     const ids = searches.flatMap((search, index) => {
       const verdict = byKey.get(titleKey(search));
