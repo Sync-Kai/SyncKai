@@ -34,11 +34,11 @@ export const DEMO_MEDIA = {
   178789: 'Mushoku Tensei: Jobless Reincarnation Season 3',
   182255: 'Frieren: Beyond Journey’s End Season 2',
   185660: 'DAN DA DAN Season 2',
-  198966: 'Dandadan 3rd Season',
+  198966: 'DAN DA DAN Season 3',
   209939: 'Sousou no Frieren 3rd Season',
   213846: 'Solo Leveling: Beyond the System',
   217434: 'Mushoku Tensei III: Isekai Ittara Honki Dasu Part 2',
-  219714: 'SPY×FAMILY Season 4',
+  219714: 'SPY x FAMILY Season 4',
 } as const satisfies Record<number, string>;
 
 export type DemoMediaId = keyof typeof DEMO_MEDIA;

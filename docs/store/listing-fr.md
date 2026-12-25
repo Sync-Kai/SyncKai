@@ -30,7 +30,13 @@ Regarde un épisode sur ta plateforme comme d'habitude : dès le générique de 
 
 ━━━━━━━━━━━━━━━━━━━━
 
-★ NOUVEAU DANS LA 2.5
+★ NOUVEAU DANS LA 2.6
+• Historique Netflix : importe-le depuis le fichier que Netflix te laisse télécharger, sans faire défiler toute la page.
+• Les films d'animation japonaise sur Prime Video sont synchronisés aussi.
+• Disney+ : les saisons sont mieux reconnues, et davantage d'animes le sont.
+• Des dizaines de corrections, des alertes à l'ordre de visionnage.
+
+★ RÉCEMMENT AUSSI
 • Alertes de suite, et un calendrier « Annoncées » de ce qui arrive pour tes séries.
 • L'ordre de visionnage de toute la franchise, à côté de la vidéo.
 • « Pour toi » : des séries à découvrir d'après tes meilleures notes, lues sur AniList.

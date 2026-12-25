@@ -30,7 +30,13 @@ Watch an episode on your platform as usual: as soon as the ending credits start,
 
 ━━━━━━━━━━━━━━━━━━━━
 
-★ NEW IN 2.5
+★ NEW IN 2.6
+• Netflix history: import it from the file Netflix lets you download, without scrolling through the whole page.
+• Anime films on Prime Video are synced too.
+• Disney+: seasons are matched better, and more anime are recognized.
+• Dozens of fixes, from the alerts to the watch order.
+
+★ ALSO RECENT
 • Sequel alerts, and an "Announced" calendar of what's coming for your series.
 • The watch order of the whole franchise, next to the video.
 • "For you": series to discover from what you rated highly, read from AniList.

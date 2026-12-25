@@ -333,7 +333,7 @@ export function sequelsDemo(now: number): SequelStore {
 
 /**
  * « Annoncées » des captures du Store : vraies suites à venir des séries de la démo et deux séries à venir de la liste,
- * fiches AniList réelles vérifiées sur l'API publique le 2026-11-12 (titre anglais, sinon romaji ; id MAL, format,
+ * fiches AniList réelles vérifiées sur l'API publique le 2026-12-25 (titre anglais, sinon romaji ; id MAL, format,
  * statut, date telle qu'AniList la donne) avec leurs vraies jaquettes. Seuls les états (nouvelle, vue, dans la liste) sont
  * ceux du compte fictif. Les tests de bout en bout gardent sequelsDemo (ids 900001 à 900005).
  */
@@ -349,8 +349,8 @@ export function announcedDemo(now: number): SequelStore {
   const sequel = (real: Real, sourceId: number, sourceTitle: string, state: SequelRecord['state']): SequelRecord => ({ snapshot: { ...display(real), sourceId, sourceTitle }, state, firstSeenAt: now - (state === 'new' ? HOUR : 3 * DAY) });
   const records: SequelRecord[] = [
     sequel({ id: 209939, idMal: 63816, title: 'Sousou no Frieren 3rd Season', format: 'TV', year: 2027, month: 10, season: 'FALL', seasonYear: 2027 }, 182255, 'Frieren: Beyond Journey’s End Season 2', 'new'),
-    sequel({ id: 198966, idMal: 62516, title: 'Dandadan 3rd Season', format: 'TV', year: 2027, month: null, season: null, seasonYear: null }, 185660, 'DAN DA DAN Season 2', 'seen'),
-    sequel({ id: 219714, idMal: 65350, title: 'SPY×FAMILY Season 4', format: 'TV', year: 2027, month: null, season: null, seasonYear: null }, 177937, 'SPY x FAMILY Season 3', 'seen'),
+    sequel({ id: 198966, idMal: 62516, title: 'DAN DA DAN Season 3', format: 'TV', year: 2027, month: 7, season: 'SUMMER', seasonYear: 2027 }, 185660, 'DAN DA DAN Season 2', 'seen'),
+    sequel({ id: 219714, idMal: 65350, title: 'SPY x FAMILY Season 4', format: 'TV', year: 2027, month: 10, season: 'FALL', seasonYear: 2027 }, 177937, 'SPY x FAMILY Season 3', 'seen'),
     sequel({ id: 213846, idMal: 64546, title: 'Solo Leveling: Beyond the System', format: 'MOVIE', year: null, month: null, season: null, seasonYear: null }, 176496, 'Solo Leveling Season 2 -Arise from the Shadow-', 'seen'),
   ];
   const listed: ListedEntry[] = [

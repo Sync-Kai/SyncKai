@@ -30,7 +30,13 @@ Schau eine Folge wie gewohnt auf deiner Plattform: Sobald der Abspann beginnt, s
 
 ━━━━━━━━━━━━━━━━━━━━
 
-★ NEU IN 2.5
+★ NEU IN 2.6
+• Netflix-Verlauf: Importiere ihn aus der Datei, die du bei Netflix herunterladen kannst, ohne durch die ganze Seite zu scrollen.
+• Auch Anime-Filme auf Prime Video werden synchronisiert.
+• Disney+: Staffeln werden besser zugeordnet und mehr Animes erkannt.
+• Dutzende Fehlerbehebungen, von den Benachrichtigungen bis zur Schaureihenfolge.
+
+★ AUCH NEU
 • Benachrichtigungen bei Fortsetzungen und ein Kalender „Angekündigt“ mit allem, was für deine Serien kommt.
 • Die Schaureihenfolge der ganzen Franchise, direkt neben dem Video.
 • „Für dich“: Serien zum Entdecken nach deinen besten Bewertungen, von AniList.
