@@ -22,7 +22,7 @@ updates:
       - dependency-name: typescript
         update-types: [version-update:semver-major, version-update:semver-minor]
       # Used to submit releases to AMO: a major version is validated on its own branch
-      # (lint, sign options, shell-quote override in package.json)
+      # (lint, sign options)
       - dependency-name: web-ext
         update-types: [version-update:semver-major]
       # Follows the Node.js version of .nvmrc: a newer major would describe APIs missing at runtime
