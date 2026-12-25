@@ -1500,7 +1500,7 @@ describe('popup (bout en bout)', () => {
     await page.evaluate(async () => {
       await chrome.storage.local.set({
         excludedSeries: [
-          { id: 'netflix:81000', platformKey: 'netflix:81000', mediaId: null, label: 'Pokémon Horizons', excludedAt: new Date(new Date().getFullYear(), 0, 2).getTime() },
+          { id: 'netflix:81000', platformKey: 'netflix:81000', mediaId: null, label: 'Pokémon Horizons', excludedAt: Date.now() - 40 * 24 * 3_600_000 },
           { id: 'prime:title:berserk:y1997', platformKey: 'prime:title:berserk:y1997', mediaId: null, label: 'Berserk', excludedAt: Date.now() },
         ],
       });
