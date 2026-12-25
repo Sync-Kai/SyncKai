@@ -119,10 +119,10 @@ describe('backgroundQuota (PERF-21) : quota de fond selon X-RateLimit-Limit', ()
 });
 
 describe('idleBackgroundQuota : quota de fond quand rien d’interactif ne se passe', () => {
-  it('limite connue : limite − IDLE_RESERVE (30 → 28, 90 → 88), au moins 1 ; inconnue ou illisible : quota prudent (20)', () => {
-    expect(IDLE_RESERVE).toBe(2);
-    expect(idleBackgroundQuota(30)).toBe(28);
-    expect(idleBackgroundQuota(90)).toBe(88);
+  it('limite connue : limite − IDLE_RESERVE (30 → 24, 90 → 84), au moins 1 ; inconnue ou illisible : quota prudent (20)', () => {
+    expect(IDLE_RESERVE).toBe(6);
+    expect(idleBackgroundQuota(30)).toBe(24);
+    expect(idleBackgroundQuota(90)).toBe(84);
     expect(idleBackgroundQuota(2)).toBe(1);
     expect(idleBackgroundQuota(null)).toBe(BACKGROUND_PER_MINUTE);
     expect(idleBackgroundQuota(0)).toBe(BACKGROUND_PER_MINUTE);
@@ -161,6 +161,47 @@ async function costStartedWithin(b: RequestBudget, count: number, cost: number, 
   await vi.advanceTimersByTimeAsync(ms);
   return started;
 }
+
+// TRK-01 : une synchro d'épisode envoie 3 requêtes AniList, l'ouverture du panneau 4 ; la réserve au repos doit les couvrir
+describe('import en cours (fond au repos) puis requêtes interactives : jamais de 429', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-12-25T10:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([30, 90])('limite %i : lots de 4 pendant 3 min, puis 5 requêtes interactives, à tout moment de la minute', async (limit) => {
+    for (let offset = 0; offset < 60_000; offset += 5_000) {
+      const b = budget();
+      // AniList simulé : fenêtre fixe d'une minute, chaque recherche groupée compte une unité
+      let [windowStart, used, refused] = [Date.now(), 0, 0];
+      const answer = (cost: number): void => {
+        if (Date.now() - windowStart >= 60_000) [windowStart, used] = [Date.now(), 0];
+        used += cost;
+        if (used > limit) refused++;
+        b.observe({ limit, remaining: Math.max(0, limit - used) });
+      };
+      let running = true;
+      const importing = async (): Promise<void> => {
+        while (running) {
+          const release = await b.acquire('background', 4);
+          if (running) answer(4);
+          release();
+        }
+      };
+      void importing();
+      await vi.advanceTimersByTimeAsync(180_000 + offset);
+      for (let i = 0; i < 5; i++) {
+        const release = await b.acquire('interactive');
+        answer(1);
+        release();
+      }
+      running = false;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect({ offset, refused }).toEqual({ offset, refused: 0 });
+    }
+  });
+});
 
 describe('RequestBudget', () => {
   beforeEach(() => {
@@ -274,7 +315,7 @@ describe('RequestBudget', () => {
     b.observe({ limit: 90, remaining: 80 });
     b.observe({ limit: null, remaining: 79 });
     // Au repos (aucune requête interactive) : limite − IDLE_RESERVE
-    expect(b.backgroundPerMinute()).toBe(88);
+    expect(b.backgroundPerMinute()).toBe(84);
     b.penalize(5_000);
     expect(b.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
   });
@@ -387,32 +428,32 @@ describe('RequestBudget au repos', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('au repos, limite 30 : 7 requêtes de coût 4 dans la minute (28 unités), la 8e attend que la fenêtre se libère', async () => {
+  it('au repos, limite 30 : 6 requêtes de coût 4 dans la minute (24 unités), la 7e attend que la fenêtre se libère', async () => {
     expect(IDLE_AFTER_MS).toBe(60_000);
     const b = budget();
     b.observe({ limit: 30, remaining: null });
-    expect(b.backgroundPerMinute()).toBe(28);
+    expect(b.backgroundPerMinute()).toBe(24);
     let started = 0;
-    for (let i = 0; i < 8; i++) void b.acquire('background', 4).then(() => started++);
+    for (let i = 0; i < 7; i++) void b.acquire('background', 4).then(() => started++);
     await vi.advanceTimersByTimeAsync(100);
-    expect(started).toBe(7);
+    expect(started).toBe(6);
     await vi.advanceTimersByTimeAsync(55_000);
-    expect(started).toBe(7);
+    expect(started).toBe(6);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(started).toBe(8);
+    expect(started).toBe(7);
   });
 
-  it('au repos, 6 restantes annoncées : une requête de coût 4 part (6 − 4 ≥ 2) ; pas au repos : elle attend (réserve 10)', async () => {
+  it('au repos, 10 restantes annoncées : une requête de coût 4 part (10 − 4 ≥ 6) ; pas au repos : elle attend (réserve 10)', async () => {
     const idle = budget();
-    idle.observe({ limit: 30, remaining: 6 });
+    idle.observe({ limit: 30, remaining: 10 });
     expect(await costStarted(idle, 4, 100)).toBe(true);
     const busy = budget();
     await interactiveJustFinished(busy);
-    busy.observe({ limit: 30, remaining: 6 });
+    busy.observe({ limit: 30, remaining: 10 });
     expect(await costStarted(busy, 4, 100)).toBe(false);
   });
 
-  it('requête interactive terminée il y a 10 s : quota normal (5 requêtes de coût 4) ; 60 s après elle, de nouveau au repos (28)', async () => {
+  it('requête interactive terminée il y a 10 s : quota normal (5 requêtes de coût 4) ; 60 s après elle, de nouveau au repos (24)', async () => {
     const b = budget();
     b.observe({ limit: 30, remaining: null });
     (await b.acquire('interactive'))();
@@ -422,10 +463,10 @@ describe('RequestBudget au repos', () => {
     for (let i = 0; i < 8; i++) void b.acquire('background', 4).then(() => started++);
     await vi.advanceTimersByTimeAsync(100);
     expect(started).toBe(5);
-    // 65 s après la requête interactive (les 20 unités encore dans la minute) : au repos, 2 de plus (28), la 8e attend
+    // 65 s après la requête interactive (les 20 unités encore dans la minute) : au repos, 1 de plus (24), la 7e attend
     await vi.advanceTimersByTimeAsync(54_900);
-    expect(b.backgroundPerMinute()).toBe(28);
-    expect(started).toBe(7);
+    expect(b.backgroundPerMinute()).toBe(24);
+    expect(started).toBe(6);
   });
 
   it('requête interactive en cours : pas au repos (quota normal)', async () => {
@@ -437,7 +478,7 @@ describe('RequestBudget au repos', () => {
     release();
     expect(b.backgroundPerMinute()).toBe(BACKGROUND_PER_MINUTE);
     await vi.advanceTimersByTimeAsync(IDLE_AFTER_MS);
-    expect(b.backgroundPerMinute()).toBe(28);
+    expect(b.backgroundPerMinute()).toBe(24);
   });
 
   it('limite inconnue (aucune lue, ou après un 429) : quota prudent 20 et réserve 10, même au repos', async () => {
@@ -454,10 +495,10 @@ describe('RequestBudget au repos', () => {
     expect(await costStartedWithin(penalized, 8, 4, 5_100)).toBe(5);
   });
 
-  it('au repos, limite 90 : 88 unités par minute (22 requêtes de coût 4)', async () => {
+  it('au repos, limite 90 : 84 unités par minute (21 requêtes de coût 4)', async () => {
     const b = budget();
     b.observe({ limit: 90, remaining: null });
-    expect(b.backgroundPerMinute()).toBe(88);
-    expect(await costStartedWithin(b, 23, 4, 100)).toBe(22);
+    expect(b.backgroundPerMinute()).toBe(84);
+    expect(await costStartedWithin(b, 22, 4, 100)).toBe(21);
   });
 });

@@ -76,14 +76,18 @@ export function backgroundQuota(limit: number | null): number {
   return Math.max(1, Math.min(MAX_BACKGROUND_PER_MINUTE, limit - INTERACTIVE_RESERVE - margin));
 }
 
-/** Au repos (aucune requête interactive en cours ni terminée depuis IDLE_AFTER_MS) : restantes gardées pour un écran qui s'ouvre */
-export const IDLE_RESERVE = 2;
+/**
+ * Au repos (aucune requête interactive en cours ni terminée depuis IDLE_AFTER_MS) : restantes gardées pour ce qui survient
+ * dans la minute déjà entamée (synchro d'un épisode : 3 requêtes ; panneau qui s'ouvre : 4). 2 ne suffisait pas : 429, puis
+ * une minute de blocage (TRK-01)
+ */
+export const IDLE_RESERVE = 6;
 /** Délai sans requête interactive après lequel le budget est au repos (le fond peut prendre la réserve interactive) */
 export const IDLE_AFTER_MS = 60_000;
 
 /**
- * Quota de fond par minute au repos (pur, testé) : limite − IDLE_RESERVE (30 → 28, 90 → 88), au moins 1 ; limite inconnue
- * ou illisible (après un 429) → quota prudent, comme backgroundQuota. L'import Netflix (lots de 4) passe de 20 à 28 unités
+ * Quota de fond par minute au repos (pur, testé) : limite − IDLE_RESERVE (30 → 24, 90 → 84), au moins 1 ; limite inconnue
+ * ou illisible (après un 429) → quota prudent, comme backgroundQuota. L'import Netflix (lots de 4) passe de 20 à 24 unités
  * par minute en mode dégradé.
  */
 export function idleBackgroundQuota(limit: number | null): number {
@@ -172,7 +176,7 @@ export class RequestBudget {
     const waits = [this.cooldownUntil - now];
     if (this.interactiveInFlight > 0) waits.push(INTERACTIVE_GRACE_MS);
     else waits.push(this.lastInteractiveAt + INTERACTIVE_GRACE_MS - now);
-    // Quota dépassé (limite abaissée entre-temps : 45 départs puis 20 autorisés ; fin du repos : 28 puis 20) : attente jusqu'à ce qu'assez de départs sortent de la minute
+    // Quota dépassé (limite abaissée entre-temps : 45 départs puis 20 autorisés ; fin du repos : 24 puis 20) : attente jusqu'à ce qu'assez de départs sortent de la minute
     const idle = this.idle(now);
     const quota = this.backgroundPerMinute(now);
     const reserve = idle ? IDLE_RESERVE : INTERACTIVE_RESERVE;

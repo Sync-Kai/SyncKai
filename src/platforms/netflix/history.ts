@@ -17,7 +17,7 @@ import { withSignals } from '../../shared/match-signals';
 //    un clic toutes les 500 ms, Netflix répond en ≈ 140 ms onglet visible), aucune requête de SyncKai ;
 // 2. filtre : une recherche AniList par titre, NETFLIX_TITLES_PER_REQUEST (4) titres par requête GraphQL allégée (alias,
 //    background/anilist/media.ts › searchNetflixFilter) → 75 allers-retours pour 300 titres, mais AniList compte chaque alias
-//    comme une requête : 300 du quota de fond (mode dégradé : ≈ 11 min à 28 par minute au repos, ≈ 15 min à 20 sinon),
+//    comme une requête : 300 du quota de fond (mode dégradé : ≈ 12 min à 24 par minute au repos, ≈ 15 min à 20 sinon),
 //    résultats gardés 10 min à part ;
 // 3. métadonnées Netflix : une requête par série gardée (lien AniList vers Netflix, ou titre identique), espacées ;
 // 4. analyse : le résolveur de la synchro en direct, saison par saison (recherche du titre anglais, souvent déjà en cache).
@@ -316,8 +316,8 @@ export function reduceNetflixShow(show: NetflixShowMetadata, completionPercentag
 /**
  * Titres par message NETFLIX_IMPORT_TITLES = recherches AniList réunies dans UNE requête GraphQL allégée (alias,
  * searchNetflixFilter) : chaque alias coûte une place du quota de fond (background/rate-limit.ts). 4 remplit exactement les
- * quotas de fond : mode dégradé (limite 30) 20 = 5 × 4, au repos 28 = 7 × 4 ; limite 90 : 44 sur 45, au repos 88 = 22 × 4.
- * Un lot plus gros laisse des unités perdues à chaque minute (10 : 20 sur 28 au repos), et une requête isolée (vérification
+ * quotas de fond : mode dégradé (limite 30) 20 = 5 × 4, au repos 24 = 6 × 4 ; limite 90 : 44 sur 45, au repos 84 = 21 × 4.
+ * Un lot plus gros laisse des unités perdues à chaque minute (10 : 20 sur 24 au repos), et une requête isolée (vérification
  * des sorties) ne fait pas attendre une minute entière (relevé du 2026-12-08 avec des lots de 20 : 120 s)
  */
 export const NETFLIX_TITLES_PER_REQUEST = 4;
