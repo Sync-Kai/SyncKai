@@ -4,7 +4,7 @@
  * la limite de 1000 caractères des champs du Store. Sans justification, la soumission est refusée après l'envoi
  * (« does not meet the requirements », releases 2.0.0 et 2.1.0) : ce test rougit la CI dès l'ajout d'une permission.
  */
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { targetManifest } from '../src/build/manifest-target.ts';
 
@@ -197,6 +197,22 @@ describe('justifications Chrome Web Store (docs/store/permissions.md)', () => {
     expect(doc.hostTables.optional_host_permissions).toEqual(MANIFEST.optional_host_permissions);
     expect(doc.hostBlocks).toHaveLength(1);
     expect(doc.codeBlocks.length).toBeGreaterThan(doc.apiSections.size);
+  });
+
+  it('SEC-01 : chaque alarme de l’extension est décrite dans le bloc « alarms »', () => {
+    /** Terme du bloc qui décrit l'alarme ; alarme nouvelle : l'ajouter ici ET dans le bloc à coller */
+    const terms: Record<string, string> = {
+      AIRING_ALARM: 'airing schedule',
+      SEQUEL_ALARM: 'new sequels',
+      QUEUE_ALARM: 're-sends syncs',
+      CR_IMPORT_ALARM: 'history import',
+      COMPARE_JOB_ALARM: 'list comparison',
+      DORMANT_JOB_ALARM: 'dormant series',
+    };
+    const declared = globSync('src/**/*.ts').flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/export const (\w+_ALARM) = '(?!debug:)/g)].map((match) => match[1]));
+    expect(declared.sort()).toEqual(Object.keys(terms).sort());
+    const block = parsePermissionsDoc(DOC).apiSections.get('alarms')?.[0]?.text ?? '';
+    expect(Object.entries(terms).filter(([, term]) => !block.includes(term))).toEqual([]);
   });
 
   it('échoue sur une permission ajoutée sans justification', () => {
