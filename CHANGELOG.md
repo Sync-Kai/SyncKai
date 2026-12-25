@@ -8,14 +8,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 ### Added
 
 - **Netflix history import from the file**: on your Netflix viewing history page, click « Download all », then choose that file on the import page (*From the file*, now the recommended way). A long history no longer takes minutes of « Show more »: SyncKai reads the titles of the file in the import page (the file is never sent or stored), keeps the anime found on AniList and reads their progress in your Netflix tab, as before. Series that AniList doesn't link to Netflix can't be found from the file alone: they are counted, and *Read the page* (the former way, still there) finds them.
+- **Netflix history import**: the reading card now shows the time left for the AniList search and for reading your progress on Netflix (« ≈ 5 min left », from the pace measured so far), and says from the start that AniList limits searches per minute, so a long history can take several minutes.
+- **Netflix history import**: if the Netflix tab gets closed while SyncKai reads your progress, it reopens it in the background and carries on (twice at most) instead of stopping with an error.
 
 ### Changed
 
 - **Netflix history import**: the anime search goes faster while you leave the popup and the side panel alone, using the share of AniList's per-minute limit they would otherwise keep free: about 7½ minutes instead of 10½ for 200 titles while AniList is limited to 30 requests per minute, about 2½ instead of 5 at its usual limit. Opening the popup or the side panel, or watching an episode, gives them their share back at once.
+- **History imports** (Crunchyroll, ADN, Netflix): SyncKai now counts each title of a grouped AniList search against AniList's per-minute limit, as AniList does. The analysis no longer goes over the limit and then waits a minute after AniList's refusal: it moves at a steady pace instead.
 - The extension package now includes `THIRD_PARTY_NOTICES.txt`, the licence notice of Preact, the interface library it bundles.
 
 ### Fixed
 
+- After AniList refuses a request for going over its limit, SyncKai waits as long as AniList asks (65 seconds at most) before sending again, and a background task (history import, list alignment) pauses at least 30 seconds before retrying the same series. A batch of searches refused or failed at the start of a history analysis is tried once more instead of leaving each season to search on its own.
 - **Netflix history import** is much faster: Netflix's new history page adds only 6 rows per « Show more », and Chrome slows down a tab hidden behind the import page (1 410 rows in 53 minutes). Reading now puts the Netflix tab and the import page side by side, both visible, clicks every half second instead of every second, and warns « Netflix is in the background » with a *Show side by side* button when the Netflix tab gets hidden again. A history longer than 2 400 rows was also cut short and marked partial; it is now read up to 6 000 rows.
 - **Netflix history import**: a live-action series that only shares its title with an anime (Alice in Borderland, Into the Night, Happiness) is now counted among the ignored titles (not anime) instead of a *To check* card, when what you watched clearly contradicts every AniList entry of that title: a series against a one-episode film, an episode number well past the entry's last episode, or episodes nearly twice as long. A title that fits (GTO, 43 episodes) is still offered for checking.
 - **Remaining time with MyAnimeList**: the episode length now comes from AniList's catalogue (the same request SyncKai already makes for your MyAnimeList list), no longer from MyAnimeList; a series not found on AniList shows no remaining time, as when the length is unknown.
