@@ -25,7 +25,7 @@ export interface ImportJobView {
   updated: number;
   updatedAt: number;
   platform: ImportPlatform;
-  /** Analyse terminée : séries de l'aperçu à valider ; null sans aperçu */
+  /** Analyse terminée : séries de l'aperçu à mettre à jour (pas celles déjà à jour) ; null sans aperçu */
   planItems: number | null;
 }
 

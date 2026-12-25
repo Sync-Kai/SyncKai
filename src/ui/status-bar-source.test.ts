@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CrImportPlan, CrPlanItem } from '../shared/cr-import';
 import type { EpisodeInfo } from '../shared/episode.types';
 import { startJob } from '../shared/job';
 import { PENDING_RATINGS_KEY, STORAGE_KEYS, SYNC_ACTIVITY_KEY, SYNC_QUEUE_KEY } from '../protocol/storage-keys';
@@ -27,6 +28,30 @@ const review = (n: number) => ({ key: `crunchyroll:G${n}:s1`, episode: episode(n
 const queued = (n: number, status: 'pending' | 'failed') => ({ id: `crunchyroll:EP${n}`, episode: episode(n), services: null, attempts: 1, status, nextAttemptAt: 1, firstFailedAt: 1, lastError: 'Hors ligne' });
 const rating = (n: number) => ({ id: `anilist:${n}`, mediaId: n, malId: null, title: `Série ${n}`, coverUrl: null, completedAt: n });
 const recent = (n: number, syncedAt: number) => ({ key: `crunchyroll:G${n}:s1`, episode: episode(n), mediaId: n, mediaTitle: `Fiche ${n}`, progress: n, syncedAt });
+const planItem = (n: number, update: boolean): CrPlanItem => ({
+  id: `m:${n}`,
+  mediaId: n,
+  malId: null,
+  title: `Série ${n}`,
+  coverUrl: null,
+  episodes: 12,
+  progress: 5,
+  seasons: [`Série ${n} · S1`],
+  services: [update ? { service: 'anilist', current: null, action: 'update', progress: 5, status: 'CURRENT' } : { service: 'anilist', current: { status: 'CURRENT', progress: 5 }, action: 'skip', reason: 'up-to-date' }],
+  mappings: [],
+  result: null,
+});
+const importPlan = (toUpdate: number, upToDate: number): CrImportPlan => ({
+  builtAt: 100,
+  platform: 'netflix',
+  services: ['anilist'],
+  stats: { items: 40, pages: 1, partial: false },
+  seasonCount: 17,
+  items: Array.from({ length: toUpdate + upToDate }, (_, i) => planItem(i + 1, i < toUpdate)),
+  review: [],
+  excluded: 0,
+  failed: 0,
+});
 
 /** Tâche d'import ou d'alignement au format stocké (curseur, PERF-16) */
 function crJob(kind: 'cr-analyze' | 'cr-apply', patch: Record<string, unknown> = {}) {
@@ -110,13 +135,14 @@ describe('createStatusBarSource : tâches', () => {
     expect((await start()).store.get().importJob?.platform).toBe('crunchyroll');
   });
 
-  it('analyse terminée : séries de l’aperçu à valider ; application : plateforme de l’aperçu', async () => {
+  it('analyse terminée : séries de l’aperçu à mettre à jour, sans celles déjà à jour ; application : plateforme de l’aperçu', async () => {
     fake.local.seed({
       [STORAGE_KEYS.crImportJob]: crJob('cr-analyze', { status: 'done', done: 3, cursor: 3 }),
-      [STORAGE_KEYS.crImportPlan]: { platform: 'netflix', items: [{}, {}], review: [] },
+      // Import réel du 2026-12-25 : 1 série à mettre à jour, 11 déjà à jour (« 12 séries à valider »)
+      [STORAGE_KEYS.crImportPlan]: importPlan(1, 11),
     });
     const { store } = await start();
-    expect(store.get().importJob).toMatchObject({ phase: 'analyze', status: 'done', platform: 'netflix', planItems: 2 });
+    expect(store.get().importJob).toMatchObject({ phase: 'analyze', status: 'done', platform: 'netflix', planItems: 1 });
     await fake.local.set({ [STORAGE_KEYS.crImportJob]: crJob('cr-apply', { startedAt: 300, updated: 1 }) });
     await settle();
     expect(store.get().importJob).toMatchObject({ phase: 'apply', status: 'running', platform: 'netflix', updated: 1 });

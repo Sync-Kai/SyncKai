@@ -2,7 +2,7 @@
 // storage.onChanged (aucun message ni écouteur du service worker) : cartes « À vérifier », file de synchro, notes
 // reportées, dernières synchros, marques « vu », tâches d'import et d'alignement (curseur de background/jobs/runner.ts),
 // signal « Synchro… » (storage.session). Seule écriture : la marque « vu » (×, clic sur le message).
-import { isImportPlatform, isCrImportJob, type CrImportJob, type ImportPlatform } from '../shared/cr-import';
+import { isCrImportPlan, isImportPlatform, isCrImportJob, planCounts, type CrImportJob, type ImportPlatform } from '../shared/cr-import';
 import { isCompareJob } from '../shared/compare-job';
 import { isRecord } from '../shared/guards';
 import type { RecentSync } from '../shared/review.types';
@@ -68,7 +68,7 @@ function platformOf(value: unknown): ImportPlatform {
 
 /**
  * Détails d'une tâche d'import lus hors de la tâche : plateforme (historique pendant l'analyse, aperçu ensuite) et
- * séries de l'aperçu à valider. Lus une fois par tâche (`startedAt`) : la tâche est réécrite à chaque élément, ces clés
+ * séries de l'aperçu à mettre à jour. Lus une fois par tâche (`startedAt`) : la tâche est réécrite à chaque élément, ces clés
  * pèsent jusqu'à quelques centaines de Ko
  */
 interface ImportDetails {
@@ -84,7 +84,7 @@ async function readImportDetails(job: CrImportJob): Promise<ImportDetails> {
   const done = job.status === 'done';
   if (phase === 'analyze' && !done) return { startedAt: job.startedAt, phase, done, platform: platformOf(await readKey(STORAGE_KEYS.crImportInput)), planItems: null };
   const plan = await readKey(STORAGE_KEYS.crImportPlan);
-  const planItems = isRecord(plan) && Array.isArray(plan.items) ? plan.items.length : null;
+  const planItems = isCrImportPlan(plan) ? planCounts(plan).toUpdate : null;
   return { startedAt: job.startedAt, phase, done, platform: platformOf(plan), planItems: phase === 'analyze' ? planItems : null };
 }
 
