@@ -103,6 +103,13 @@ describe('splitRegisteredScripts', () => {
     ]);
   });
 
+  it('même ordre des entrées quel que soit celui de crxjs (variable d’un build à l’autre : paquet Firefox non reproductible)', () => {
+    const resources = ['src/content/netflix/a.iife.js', 'src/content/disney/a.iife.js', 'src/content/prime/a.iife.js'];
+    const matches = ['https://*.netflix.com/*', 'https://*.disneyplus.com/*', 'https://*.primevideo.com/*'];
+    const [netflix = '', disney = '', prime = ''] = resources;
+    expect(splitRegisteredScripts([{ matches, resources: [prime, netflix, disney] }])).toEqual(splitRegisteredScripts([{ matches, resources }]));
+  });
+
   it('dossier inconnu, fichier hors src/content/{dossier}/ ou script du manifeste (Crunchyroll, ADN) : inchangé', () => {
     const entry = { matches: ['https://*.netflix.com/*'], resources: ['src/content/hidive/a.iife.js', 'src/content/a.iife.js'] };
     expect(splitRegisteredScripts([entry])).toEqual([entry]);

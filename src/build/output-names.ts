@@ -132,7 +132,11 @@ export function splitRegisteredScripts<E extends WebAccessibleResourceEntry & { 
       else byDir.set(dir, [...(byDir.get(dir) ?? []), resource]);
     }
     if (byDir.size === 0) return [entry];
-    const split = [...byDir.entries()].map(([dir, resources]) => ({ ...entry, matches: [...(matchesByDir[dir] ?? [])], resources }));
+    // Ordre de la table, pas celui de crxjs : le manifeste doit être identique d'un build à l'autre (relecture AMO)
+    const split = Object.entries(matchesByDir).flatMap(([dir, matches]) => {
+      const resources = byDir.get(dir);
+      return resources === undefined ? [] : [{ ...entry, matches: [...matches], resources }];
+    });
     return others.length > 0 ? [{ ...entry, resources: others }, ...split] : split;
   });
 }
