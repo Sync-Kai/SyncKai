@@ -52,7 +52,7 @@ Then click the SyncKai icon, connect AniList and/or MyAnimeList (each account is
 
 **Sync**
 
-- Automatic sync at the start of the credits (Crunchyroll, Netflix, Prime Video), or at an adjustable percentage of the episode (70–98%, 85% by default).
+- Automatic sync at the start of the credits (Crunchyroll, Netflix, Disney+, Prime Video), or at an adjustable percentage of the episode (70–98%, 85% by default).
 - AniList and MyAnimeList, together or separately.
 - Season matching that handles absolute numbering (One Piece episode 1180) as well as seasons split across several entries.
 - *To check* cards: when a match is uncertain, you pick the right entry once and SyncKai remembers it. Nothing is sent blindly.
@@ -70,6 +70,8 @@ Then click the SyncKai icon, connect AniList and/or MyAnimeList (each account is
 - Click a title or cover to open its AniList or MyAnimeList page.
 - Status bar at the bottom of the popup and the side panel: the series and episode just synced ("2 episodes synced" during autoplay), a running import or alignment with its progress, a session to reconnect.
 - Account menu (click an account's logo): avatar, profile stats (anime, episodes, days watched) and the episodes synced this week.
+- *Stats* (popup): episodes and time synced per day or month, plus the statistics of your AniList or MyAnimeList profile.
+- *For you* (popup) and *Discover* (side panel): suggestions picked from the series you rated best.
 - Compare AniList and MyAnimeList: spots differences in progress, status, score and missing series, and aligns them on demand, never automatically (*Settings › My data*).
 - End-of-series rating with 10 stars (half stars included), converted to your AniList score format, and rewatch detection.
 
@@ -79,7 +81,9 @@ Then click the SyncKai icon, connect AniList and/or MyAnimeList (each account is
 - Off the streaming sites it opens on *Schedule*; *Now playing* shows the supported platforms and turns Netflix, Disney+ or Prime Video on in one click.
 - *Now playing* (Crunchyroll, ADN, Netflix, Disney+, Prime Video): the episode's AniList entry, live progress with the credits marker ("Sync in 2 min 10"), *Your list* with its actions, then folding sections for rating and comment, synopsis, sequels with a *Watch* button and the episode discussion.
 - *Schedule*: this week's releases for the series you're watching, Monday to Sunday, at the estimated time on your platform and with watched episodes ticked off. *Adjust time* sets a delay per series; *Settings › Platforms* sets one per platform (−/+ by 15 min or typed). A month calendar jumps to any week, one request per week chosen.
+- *Watch order* (*Now playing*): the whole franchise in release order, with what you have already seen ticked off.
 - New episode alerts as browser notifications, at the time the Schedule shows (plus an optional extra delay).
+- Sequel alerts: a notification when a series you watched gets a sequel, and *Schedule › Announced* for what is coming.
 
 **Import and backup**
 
@@ -97,12 +101,12 @@ Then click the SyncKai icon, connect AniList and/or MyAnimeList (each account is
 
 <table>
   <tr>
-    <td><img src="docs/store/screenshots/en/02-side-panel.png" alt="Side panel, Now playing tab"></td>
-    <td><img src="docs/store/screenshots/en/03-agenda.png" alt="Side panel, Schedule tab"></td>
+    <td><img src="docs/store/screenshots/en/02-watch-order.png" alt="Side panel, watch order of a franchise"></td>
+    <td><img src="docs/store/screenshots/en/03-for-you.png" alt="Suggestions picked from your list"></td>
   </tr>
   <tr>
-    <td><img src="docs/store/screenshots/en/04-page-media.png" alt="On this page: the AniList entry of the current series"></td>
-    <td><img src="docs/store/screenshots/en/05-cr-import.png" alt="Crunchyroll history import preview"></td>
+    <td><img src="docs/store/screenshots/en/04-announced.png" alt="Schedule, Announced: sequels of your series before they air"></td>
+    <td><img src="docs/store/screenshots/en/05-stats.png" alt="Popup, Stats of your account"></td>
   </tr>
 </table>
 
@@ -113,7 +117,7 @@ Then click the SyncKai icon, connect AniList and/or MyAnimeList (each account is
 | [Crunchyroll](https://www.crunchyroll.com) | Start of the credits (percentage fallback) | History import available |
 | [ADN](https://animationdigitalnetwork.com) | Adjustable percentage | History import available |
 | [Netflix](https://www.netflix.com) | Start of the credits (percentage fallback) | Optional, anime only; history import available |
-| [Disney+](https://www.disneyplus.com) | Adjustable percentage | Optional, Japanese anime only |
+| [Disney+](https://www.disneyplus.com) | Start of the credits (percentage fallback) | Optional, Japanese anime only |
 | [Prime Video](https://www.primevideo.com) | Start of the credits (percentage fallback) | Optional, anime only, primevideo.com only |
 
 | Tracker | Sign-in |
