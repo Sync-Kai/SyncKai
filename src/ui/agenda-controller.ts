@@ -47,6 +47,8 @@ export interface AgendaControllerOptions {
   onChange(): void;
   /** Autre semaine affichée (navigation, passage au lundi à minuit) : état propre à la vue oublié (menu, éditeur) */
   onWeekChange?(): void;
+  /** Agenda à l'écran (toujours, si absent) ? Sinon la liste « En cours » n'est pas redemandée : une synchro coûterait 2 requêtes AniList de plus */
+  isShown?(): boolean;
 }
 
 export interface AgendaController {
@@ -202,7 +204,7 @@ export function createAgendaController(options: AgendaControllerOptions): Agenda
         onChange();
         return;
       }
-      requestStaleWatching(connected, { anilist, mal }, syncs[0]?.syncedAt ?? null);
+      if (options.isShown?.() ?? true) requestStaleWatching(connected, { anilist, mal }, syncs[0]?.syncedAt ?? null);
       const entries = [...(anilistConnected ? (anilist?.entries ?? []) : []), ...(malConnected ? (mal?.entries ?? []) : [])];
       series = mergeWatchingSeries(entries, excluded, player);
       if (series.size === 0) {

@@ -132,6 +132,7 @@ function followShownTab(): void {
       onChange: () => {
         if (agenda) agendaStore.set(agendaSnapshot(agenda));
       },
+      isShown: () => shownTab === 'agenda',
     });
     agenda.activate();
   } else if (next === 'discover') recoController();

@@ -594,9 +594,9 @@ describe('createAgendaController : liste « En cours » périmée (POP-02)', () 
   };
 
   /** Agenda dont la semaine (épisode 4 de la série 1) est en cache : seul GET_WATCHING peut partir */
-  function controller(): ReturnType<typeof createAgendaController> {
+  function controller(isShown = (): boolean => true): ReturnType<typeof createAgendaController> {
     vi.useFakeTimers({ now: NOW });
-    const ctl = createAgendaController({ platformAccess: access([]), onChange: () => undefined });
+    const ctl = createAgendaController({ platformAccess: access([]), onChange: () => undefined, isShown });
     fake.weekCache = { weekStart: ctl.range.key, fetchedAt: NOW, mediaIds: [1], schedules: [{ scheduleId: 1, mediaId: 1, episode: 4, airingAt: NOW / 1000, title: 'Série 1', coverUrl: null }] };
     return ctl;
   }
@@ -638,6 +638,24 @@ describe('createAgendaController : liste « En cours » périmée (POP-02)', () 
       await answerWatching(watchingList('anilist', Date.now()));
       expect(watchingCalls()).toHaveLength(sent);
     }
+    ctl.dispose();
+  });
+
+  it('synchro pendant que l’écran montre autre chose (« En lecture ») : aucune demande, la liste est relue au retour sur l’Agenda', async () => {
+    let shown = true;
+    fake.watching = watchingList('anilist', NOW - 1_000);
+    const ctl = controller(() => shown);
+    ctl.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    shown = false;
+    fake.syncs = [{ syncedAt: Date.now() }];
+    emit(STORAGE_KEYS.recentSyncs);
+    await vi.advanceTimersByTimeAsync(STORAGE_DEBOUNCE_MS);
+    expect(watchingCalls()).toHaveLength(0);
+    shown = true;
+    ctl.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(watchingCalls()).toHaveLength(1);
     ctl.dispose();
   });
 

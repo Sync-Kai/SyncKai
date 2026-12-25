@@ -533,6 +533,7 @@ function startAgenda(): void {
     const controller = createAgendaController({
       platformAccess: platformAccessStore,
       onChange: () => agendaState.set(agendaSnapshot(controller)),
+      isShown: () => shownScreen.lastShown() === 'agenda',
     });
     agenda = controller;
     window.addEventListener('pagehide', () => controller.dispose());
