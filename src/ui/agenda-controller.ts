@@ -13,14 +13,17 @@ import { createLogger } from '../browser/logger';
 import { sendMessage, type MessageResponse } from '../protocol/messages';
 import { DEFAULT_SETTINGS, effectivePlayer, SETTINGS_STORAGE_KEY, type SyncSettings } from '../shared/settings';
 import { getSettings } from '../browser/storage/settings-access';
+import { getRecentSyncs } from '../browser/storage/reviews';
 import { getCachedWatching } from '../browser/storage/watching-cache';
 import { hasMalToken, hasValidAniListToken } from '../browser/storage/tokens';
 import { STORAGE_KEYS } from '../protocol/storage-keys';
 import { t } from '../i18n';
 import { TRACKER_IDS, type TrackerId } from '../shared/tracker.types';
+import { isWatchingFresh, WATCHING_REVALIDATE_MS } from '../shared/watching';
+import type { WatchingList } from '../shared/watching.types';
 import { callWorker, networkFailure } from './worker-call';
 import type { PlatformAccessStore } from './platform-access-store';
-import { decideAgendaLoad } from './agenda-load';
+import { decideAgendaLoad, REFETCH_GUARD_MS } from './agenda-load';
 
 const log = createLogger('agenda');
 
@@ -94,8 +97,8 @@ export function createAgendaController(options: AgendaControllerOptions): Agenda
   let inFlight: { key: string; run: number } | null = null;
   /** Chargement demandé pendant cette requête : rejoué une fois sa réponse affichée */
   let reloadQueued = false;
-  /** Services dont la liste « En cours » a déjà été demandée (cache vide à l'ouverture du panneau) */
-  const watchingRequested = new Set<TrackerId>();
+  /** Service → dernière demande de sa liste « En cours » : en vol ou non, heure d'envoi, dernière synchro alors connue */
+  const watchingRequests = new Map<TrackerId, { pending: boolean; at: number; lastSyncAt: number | null }>();
   /**
    * Semaines reçues par cette page (réponses GET_AGENDA, même arrivées après le départ de la semaine, et caches frais du
    * stockage) : revues sans requête tant qu'elles couvrent les séries en cours
@@ -134,13 +137,23 @@ export function createAgendaController(options: AgendaControllerOptions): Agenda
     }
   }
 
-  /** Liste « En cours » jamais chargée (popup jamais ouvert) : demandée une fois au service worker */
-  function requestMissingWatching(services: readonly TrackerId[], cached: Record<TrackerId, boolean>): void {
+  /**
+   * Listes « En cours » absentes ou périmées (règle du service worker, isWatchingFresh) : demandées au service worker.
+   * load() passe à chaque ‹ › et changement du stockage, et un échec laisse la liste périmée : jamais deux demandes à la fois
+   * pour un service, ni deux en REFETCH_GUARD_MS sans nouvelle synchro.
+   */
+  function requestStaleWatching(services: readonly TrackerId[], lists: Record<TrackerId, WatchingList | null>, lastSyncAt: number | null): void {
+    const now = Date.now();
     for (const service of services) {
-      if (cached[service] || watchingRequested.has(service)) continue;
-      watchingRequested.add(service);
+      if (isWatchingFresh(lists[service], now, WATCHING_REVALIDATE_MS, lastSyncAt)) continue;
+      const last = watchingRequests.get(service);
+      if (last && (last.pending || (now - last.at < REFETCH_GUARD_MS && last.lastSyncAt === lastSyncAt))) continue;
+      const request = { pending: true, at: now, lastSyncAt };
+      watchingRequests.set(service, request);
       // La réponse est enregistrée en cache par le service worker : storage.onChanged relance le chargement
-      sendMessage('GET_WATCHING', { service }).catch((error: unknown) => log.warn('Liste en cours indisponible :', error));
+      sendMessage('GET_WATCHING', { service })
+        .catch((error: unknown) => log.warn('Liste en cours indisponible :', error))
+        .finally(() => (request.pending = false));
     }
   }
 
@@ -168,13 +181,14 @@ export function createAgendaController(options: AgendaControllerOptions): Agenda
     /** GET_AGENDA envoyé : son échec est retenu pour la semaine */
     let requested = false;
     try {
-      const [nextSettings, optionalGranted, anilistConnected, malConnected, anilist, mal, excluded, cache] = await Promise.all([
+      const [nextSettings, optionalGranted, anilistConnected, malConnected, anilist, mal, syncs, excluded, cache] = await Promise.all([
         getSettings(),
         platformAccess.read(),
         hasValidAniListToken(),
         hasMalToken(),
         getCachedWatching('anilist'),
         getCachedWatching('mal'),
+        getRecentSyncs(),
         getExcludedSeries(),
         readWeekCache(target.key),
       ]);
@@ -188,7 +202,7 @@ export function createAgendaController(options: AgendaControllerOptions): Agenda
         onChange();
         return;
       }
-      requestMissingWatching(connected, { anilist: anilist !== null, mal: mal !== null });
+      requestStaleWatching(connected, { anilist, mal }, syncs[0]?.syncedAt ?? null);
       const entries = [...(anilistConnected ? (anilist?.entries ?? []) : []), ...(malConnected ? (mal?.entries ?? []) : [])];
       series = mergeWatchingSeries(entries, excluded, player);
       if (series.size === 0) {
@@ -274,7 +288,7 @@ export function createAgendaController(options: AgendaControllerOptions): Agenda
 
   const onStorageChange = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
     if (area !== 'local') return;
-    const relevant = [SETTINGS_STORAGE_KEY, STORAGE_KEYS.watchingCache, STORAGE_KEYS.anilistToken, STORAGE_KEYS.malToken, EXCLUDED_SERIES_KEY, airingWeekKey(range.key)];
+    const relevant = [SETTINGS_STORAGE_KEY, STORAGE_KEYS.watchingCache, STORAGE_KEYS.recentSyncs, STORAGE_KEYS.anilistToken, STORAGE_KEYS.malToken, EXCLUDED_SERIES_KEY, airingWeekKey(range.key)];
     if (relevant.some((key) => key in changes)) scheduleLoad(STORAGE_DEBOUNCE_MS);
   };
 

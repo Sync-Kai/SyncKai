@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { shiftWeek, type AiringWeekCache, type IsoWeekday } from '../shared/agenda';
+import { buildAgendaDays, shiftWeek, type AiringWeekCache, type IsoWeekday } from '../shared/agenda';
 import type { WatchingEntry, WatchingList } from '../shared/watching.types';
+import { WATCHING_REVALIDATE_MS } from '../shared/watching';
 import { DEFAULT_SETTINGS } from '../shared/settings';
 import { STORAGE_KEYS } from '../protocol/storage-keys';
 import type { StreamingPlatform } from '../platforms/registry';
 import type { PlatformAccessStore } from './platform-access-store';
+import { REFETCH_GUARD_MS } from './agenda-load';
 
 // Données de l'Agenda (sans rendu) : comptes, séries en cours, cache de la semaine, requête GET_AGENDA en cours jamais
 // jetée par un chargement automatique, écouteur du stockage retiré par dispose
@@ -22,6 +24,9 @@ const fake = vi.hoisted(() => ({
   anilist: true,
   mal: false,
   watching: null as WatchingList | null,
+  malWatching: null as WatchingList | null,
+  /** Dates des dernières synchros, la plus récente en premier */
+  syncs: [] as { syncedAt: number }[],
   weekCache: null as AiringWeekCache | null,
   preferred: null as StreamingPlatform | null,
   listeners: [] as ChangeListener[],
@@ -36,7 +41,8 @@ vi.mock('../protocol/messages', () => ({
 }));
 vi.mock('../browser/storage/settings-access', () => ({ getSettings: () => Promise.resolve({ ...DEFAULT_SETTINGS, ...(fake.preferred ? { preferredPlayer: fake.preferred } : {}) }) }));
 vi.mock('../browser/storage/tokens', () => ({ hasValidAniListToken: () => Promise.resolve(fake.anilist), hasMalToken: () => Promise.resolve(fake.mal) }));
-vi.mock('../browser/storage/watching-cache', () => ({ getCachedWatching: (service: string) => Promise.resolve(service === 'anilist' ? fake.watching : null) }));
+vi.mock('../browser/storage/watching-cache', () => ({ getCachedWatching: (service: string) => Promise.resolve(service === 'anilist' ? fake.watching : fake.malWatching) }));
+vi.mock('../browser/storage/reviews', () => ({ getRecentSyncs: () => Promise.resolve(fake.syncs) }));
 vi.mock('../browser/storage/agenda-store', () => ({
   agendaFirstDay: () => firstDay,
   readWeekCache: () => Promise.resolve(fake.weekCache),
@@ -103,6 +109,8 @@ beforeEach(() => {
   fake.anilist = true;
   fake.mal = false;
   fake.watching = { service: 'anilist', entries: [entry(1)], fetchedAt: 1 };
+  fake.malWatching = null;
+  fake.syncs = [];
   fake.weekCache = null;
   fake.preferred = null;
   fake.listeners.length = 0;
@@ -573,5 +581,121 @@ describe('createAgendaController : budget de requêtes (semaines, calendrier)', 
     await vi.advanceTimersByTimeAsync(0);
     expect(agendaCalls()).toHaveLength(1);
     ctl.dispose();
+  });
+});
+
+describe('createAgendaController : liste « En cours » périmée (POP-02)', () => {
+  const NOW = new Date(2026, 9, 14, 12, 0, 0).getTime(); // mercredi
+
+  const watchingList = (service: 'anilist' | 'mal', fetchedAt: number, progress = 3): WatchingList => ({ service, entries: [{ ...entry(1), progress }], fetchedAt });
+  const watchingCalls = (): PendingCall[] => fake.calls.filter((c) => c.type === 'GET_WATCHING');
+  const emit = (key: string): void => {
+    for (const listener of fake.listeners) listener({ [key]: { newValue: {} } }, 'local');
+  };
+
+  /** Agenda dont la semaine (épisode 4 de la série 1) est en cache : seul GET_WATCHING peut partir */
+  function controller(): ReturnType<typeof createAgendaController> {
+    vi.useFakeTimers({ now: NOW });
+    const ctl = createAgendaController({ platformAccess: access([]), onChange: () => undefined });
+    fake.weekCache = { weekStart: ctl.range.key, fetchedAt: NOW, mediaIds: [1], schedules: [{ scheduleId: 1, mediaId: 1, episode: 4, airingAt: NOW / 1000, title: 'Série 1', coverUrl: null }] };
+    return ctl;
+  }
+
+  /** Réponse du service worker à la dernière demande ; `list` : liste mise en cache (succès), null : échec */
+  async function answerWatching(list: WatchingList | null): Promise<void> {
+    if (list) fake.watching = list;
+    watchingCalls().at(-1)?.resolve(list ? { ok: true, data: list } : { ok: false, code: 'NETWORK', message: 'Hors ligne' });
+    if (list) emit(STORAGE_KEYS.watchingCache);
+    await vi.advanceTimersByTimeAsync(STORAGE_DEBOUNCE_MS);
+  }
+
+  it('liste en cache de plus de 90 s : un GET_WATCHING à l’affichage, l’épisode passe à « vu » à la réponse', async () => {
+    fake.watching = watchingList('anilist', NOW - WATCHING_REVALIDATE_MS);
+    const ctl = controller();
+    const watched = (): boolean[] => buildAgendaDays(fake.weekCache?.schedules ?? [], ctl.series, ctl.range, DEFAULT_SETTINGS, NOW).flatMap((day) => day.rows.map((row) => row.watched));
+    ctl.activate();
+    ctl.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(watchingCalls().map((c) => c.payload)).toEqual([{ service: 'anilist' }]);
+    expect(watched()).toEqual([false]);
+    await answerWatching(watchingList('anilist', Date.now(), 4));
+    expect(watched()).toEqual([true]);
+    expect(watchingCalls()).toHaveLength(1);
+    ctl.dispose();
+  });
+
+  it('nouvelle synchro (recentSyncs) plus récente que la liste : un GET_WATCHING, même juste après le précédent', async () => {
+    fake.watching = watchingList('anilist', NOW - 1_000);
+    const ctl = controller();
+    ctl.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(watchingCalls()).toHaveLength(0);
+    for (const sent of [1, 2]) {
+      fake.syncs = [{ syncedAt: Date.now() }];
+      emit(STORAGE_KEYS.recentSyncs);
+      await vi.advanceTimersByTimeAsync(STORAGE_DEBOUNCE_MS);
+      expect(watchingCalls()).toHaveLength(sent);
+      await answerWatching(watchingList('anilist', Date.now()));
+      expect(watchingCalls()).toHaveLength(sent);
+    }
+    ctl.dispose();
+  });
+
+  it('liste fraîche, sans synchro depuis : aucune demande', async () => {
+    fake.watching = watchingList('anilist', NOW - WATCHING_REVALIDATE_MS + 1);
+    fake.syncs = [{ syncedAt: NOW - WATCHING_REVALIDATE_MS }];
+    const ctl = controller();
+    ctl.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctl.status.kind).toBe('ready');
+    expect(watchingCalls()).toHaveLength(0);
+    ctl.dispose();
+  });
+
+  it('demandes en échec (hors ligne, limite AniList) : dix chargements de suite, une demande par service, puis une autre après le délai', async () => {
+    fake.mal = true;
+    fake.watching = watchingList('anilist', 1);
+    fake.malWatching = watchingList('mal', 1);
+    const ctl = controller();
+    const loadTenTimes = async (): Promise<void> => {
+      for (let i = 0; i < 10; i++) {
+        await ctl.load(false);
+        for (const call of watchingCalls()) call.resolve({ ok: false, code: 'RATE_LIMITED', message: 'Limite atteinte' });
+        await vi.advanceTimersByTimeAsync(0);
+      }
+    };
+    await loadTenTimes();
+    expect(watchingCalls().map((c) => c.payload)).toEqual([{ service: 'anilist' }, { service: 'mal' }]);
+    await vi.advanceTimersByTimeAsync(REFETCH_GUARD_MS);
+    await loadTenTimes();
+    expect(watchingCalls()).toHaveLength(4);
+  });
+
+  it('demande sans réponse : pas de seconde demande, même après le délai', async () => {
+    fake.watching = watchingList('anilist', 1);
+    const ctl = controller();
+    await ctl.load(false);
+    await vi.advanceTimersByTimeAsync(REFETCH_GUARD_MS);
+    await ctl.load(false);
+    expect(watchingCalls()).toHaveLength(1);
+  });
+
+  it('synchro datée du futur (horloge reculée) : la liste relue n’est jamais fraîche, pas de boucle de demandes', async () => {
+    fake.watching = watchingList('anilist', NOW);
+    fake.syncs = [{ syncedAt: NOW + 3_600_000 }];
+    const ctl = controller();
+    ctl.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(watchingCalls()).toHaveLength(1);
+    await answerWatching(watchingList('anilist', Date.now()));
+    expect(watchingCalls()).toHaveLength(1);
+    ctl.dispose();
+  });
+
+  it('service non connecté : jamais demandé', async () => {
+    fake.watching = watchingList('anilist', 1);
+    const ctl = controller();
+    await ctl.load(false);
+    expect(watchingCalls().map((c) => c.payload)).toEqual([{ service: 'anilist' }]);
   });
 });
