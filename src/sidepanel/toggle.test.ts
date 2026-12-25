@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PANEL_TOGGLE_MESSAGE } from '../protocol/panel-toggle';
-import { closeSidePanel, listenPanelToggle, shouldCloseOnToggle } from './toggle';
+import { closeCurrentPanel, closeSidePanel, listenPanelToggle, shouldCloseOnToggle } from './toggle';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -97,5 +97,27 @@ describe('closeSidePanel', () => {
     closeSidePanel(4);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(windowClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('closeCurrentPanel (bouton « Fermer »)', () => {
+  /** `windows.getCurrent()` répond `current` ; retourne les fermetures demandées */
+  async function clickClose(current: () => Promise<{ id?: number }>): Promise<{ panel: unknown[][]; page: number }> {
+    const close = vi.fn(() => Promise.resolve());
+    const windowClose = vi.fn();
+    vi.stubGlobal('window', { close: windowClose });
+    vi.stubGlobal('chrome', { windows: { getCurrent: current }, sidePanel: { open: vi.fn(), setOptions: vi.fn(), close } });
+    closeCurrentPanel();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return { panel: close.mock.calls, page: windowClose.mock.calls.length };
+  }
+
+  it('ferme le panneau de sa propre fenêtre', async () => {
+    expect(await clickClose(() => Promise.resolve({ id: 4 }))).toEqual({ panel: [[{ windowId: 4 }]], page: 0 });
+  });
+
+  it('fenêtre sans id ou illisible : window.close()', async () => {
+    expect(await clickClose(() => Promise.resolve({}))).toEqual({ panel: [], page: 1 });
+    expect(await clickClose(() => Promise.reject(new Error('no window')))).toEqual({ panel: [], page: 1 });
   });
 });

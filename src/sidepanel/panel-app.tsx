@@ -150,7 +150,8 @@ export function PanelApp(props: PanelAppProps) {
           </div>
         )}
         <GearButton pressed={settings} onClick={props.onToggleSettings} gear={gear} />
-        <CloseButton onClick={props.onClose} />
+        {/* Réglages ouverts : la place va à leur titre (coupé à 320 px dans 5 langues avec le bouton) */}
+        {!settings && <CloseButton onClick={props.onClose} />}
       </header>
       {shown !== null && (
         <section

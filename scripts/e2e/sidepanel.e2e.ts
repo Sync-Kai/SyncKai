@@ -466,6 +466,26 @@ describe('panneau latéral (bout en bout)', () => {
     expect(await weeks()).toHaveLength(before + 2);
   });
 
+  it('bouton « Fermer » à côté de l’engrenage : ferme le panneau ; masqué dans les Réglages (titres longs à 320 px)', async () => {
+    const page = await openPanel({});
+    const close = '[data-focus="close-panel"]';
+    await page.waitForSelector(close);
+    expect(await page.$eval(close, (el) => el.getAttribute('aria-label'))).toBe(fr('common.close'));
+
+    await page.locator('[data-focus="gear"]').click();
+    await page.waitForSelector('[data-focus="settings-cat-display"]');
+    expect(await page.$(close)).toBeNull();
+    await page.locator('[data-focus="gear"]').click();
+    await page.waitForSelector(close);
+
+    // API simulée sans sidePanel.close : fermeture par window.close()
+    await page.evaluate(() => {
+      window.close = () => void document.body.setAttribute('data-closed', '');
+    });
+    await page.locator(close).click();
+    await page.waitForSelector('body[data-closed]');
+  });
+
   it('Réglages › Affichage › Raccourcis (vue partagée avec le popup) : ligne décrite, touches actuelles, retour « ← Affichage »', async () => {
     const page = await openPanel({});
     await page.locator('[data-focus="gear"]').click();
