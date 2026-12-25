@@ -10,6 +10,7 @@ import type { TrackerId } from '../../shared/tracker.types';
 import type { SessionEpochs } from '../../shared/session-epochs';
 import { EMPTY_SEQUEL_STORE, SEQUEL_CHECK_INTERVAL_MS, SEQUEL_FAILURE_BACKOFF_MS, isSequelCheckResult, isSequelStore, mergeSequelPass, noMalEntry, sequelCandidates, type SequelCheckResult, type SequelSnapshot, type SequelStore } from '../../shared/sequels';
 import { notificationsBlocked } from '../../browser/notifications';
+import { withKeepAlive } from '../keep-alive';
 import { fetchSequelRelations, readSourceSeries } from './fetch';
 
 // Vérification quotidienne des suites, lancée par son alarme unique `synckai:sequels` (browser/airing-alarm.ts, PERF-04) : listes complètes des
@@ -146,23 +147,6 @@ async function pass(now: number, force: boolean): Promise<SequelCheckResult> {
   return result;
 }
 
-/** Chrome arrête un worker sans appel d'API ni événement depuis 30 s ; les attentes du budget AniList durent jusqu'à 60 s */
-const KEEP_ALIVE_MS = 20_000;
-
-/** Appel d'API toutes les 20 s pendant toute la passe (sans écouteur ni écriture de stockage) */
-async function withKeepAlive<T>(task: () => Promise<T>): Promise<T> {
-  const ping = (): void => {
-    void chrome.runtime.getPlatformInfo().catch(() => undefined);
-  };
-  ping();
-  const timer = setInterval(ping, KEEP_ALIVE_MS);
-  try {
-    return await task();
-  } finally {
-    clearInterval(timer);
-  }
-}
-
 let inFlight: Promise<SequelCheckResult> | null = null;
 
 /**
@@ -175,7 +159,7 @@ export function checkSequels(now: number = Date.now(), force = false): Promise<S
     // Prochaine alarme des suites selon le résultat enregistré (24 h, 6 h après un échec), passe forcée comprise
     await ensureAiringAlarm();
     return result;
-  }).finally(() => {
+  }, true).finally(() => {
     inFlight = null;
   });
   return inFlight;

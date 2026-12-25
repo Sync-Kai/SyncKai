@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AIRING_ALARM, SEQUEL_ALARM } from '../browser/airing-alarm';
 import { catalogOf } from '../test/catalogs';
 import { FakeEvent, installFakeChrome } from '../test/fake-chrome';
@@ -10,12 +10,19 @@ import type { SequelCheckResult } from '../shared/sequels';
 // est relue avant chaque traitement. Réglage changé sans événement (stockage semé) : comme pendant le sommeil du worker.
 
 const texts = vi.hoisted(() => ({ airing: [] as string[], sequels: [] as string[] }));
+/** Durée simulée de CHECK_AIRING (attente du quota AniList), ou échec */
+const slow = vi.hoisted(() => ({ ms: 0, fails: false }));
+const getPlatformInfo = vi.hoisted(() => vi.fn(async () => ({})));
 
 // Textes traduits au moment du traitement, comme ceux des vrais modules (erreur d'API, bouton de notification)
 vi.mock('./airing', async () => {
   const { t } = await import('../i18n');
   return {
-    checkNewEpisodes: async (): Promise<AiringCheckResult> => ({ checkedAt: 1, notified: 0, skipped: null, error: t('airing.unknownError') }),
+    checkNewEpisodes: async (): Promise<AiringCheckResult> => {
+      if (slow.ms > 0) await new Promise((resolve) => setTimeout(resolve, slow.ms));
+      if (slow.fails) throw new Error('panne');
+      return { checkedAt: 1, notified: 0, skipped: null, error: t('airing.unknownError') };
+    },
     handleAiringAlarm: async (): Promise<void> => void texts.airing.push(t('common.open')),
     handleNotificationButton: async (): Promise<void> => undefined,
     handleNotificationClick: async (): Promise<void> => undefined,
@@ -47,6 +54,7 @@ const fake = installFakeChrome({
   extra: {
     runtime: {
       id: 'synckai-test',
+      getPlatformInfo,
       getURL: (path: string) => `chrome-extension://synckai-test/${path.replace(/^\//, '')}`,
       onMessage,
       onInstalled: event(),
@@ -74,6 +82,37 @@ function changeLanguageSilently(language: string): void {
 
 /** Déclenchement de l'alarme horaire des sorties */
 const airingAlarm = (): chrome.alarms.Alarm => ({ name: AIRING_ALARM, scheduledTime: Date.now(), persistAcrossSessions: true });
+
+// LIFE-02 : Firefox arrête la page d'événements 30 s après le dernier événement ou appel d'API (relevé dans Firefox 162 :
+// filtre de l'import Netflix coupé pendant les 60 s d'attente du quota AniList) ; un message en attente ne suffit pas
+describe('message long : le service worker reste éveillé', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.assign(slow, { ms: 0, fails: false });
+  });
+
+  it.each([{ fails: false }, { fails: true }])('60 s d’attente (échec : $fails) : un appel d’API toutes les 20 s au plus, plus aucun après la réponse', async ({ fails }) => {
+    await send({ type: 'CHECK_AIRING', payload: null });
+    vi.useFakeTimers();
+    if (fails) vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    Object.assign(slow, { ms: 60_500, fails });
+    getPlatformInfo.mockClear();
+    const response = send({ type: 'CHECK_AIRING', payload: null });
+    await vi.advanceTimersByTimeAsync(20_500);
+    expect(getPlatformInfo).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(41_000);
+    await response;
+    expect(getPlatformInfo).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getPlatformInfo).toHaveBeenCalledTimes(3);
+  });
+
+  it('message court : aucun appel', async () => {
+    getPlatformInfo.mockClear();
+    await send({ type: 'CHECK_AIRING', payload: null });
+    expect(getPlatformInfo).not.toHaveBeenCalled();
+  });
+});
 
 describe('langue du service worker', () => {
   it('aucun écouteur storage.onChanged posé par l’initialisation de la langue', async () => {

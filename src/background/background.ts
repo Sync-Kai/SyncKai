@@ -25,6 +25,7 @@ import { checkNetflixTitles } from './history-import/netflix-import';
 import { getContentCatalog } from './content-catalog';
 import { diagnosticsReport } from './diagnostics-report';
 import { listenJobResume } from './job-resume';
+import { withKeepAlive } from './keep-alive';
 import { declineRewatch, deferRating, getListNotes, rateMedia, removeFromList, setListNotes, startRewatch } from './engagement';
 import { withPrompt } from './engagement-prompts';
 import { ensureQueueAlarm, processSyncQueue, QUEUE_ALARM, retryQueued } from './sync/queue';
@@ -257,7 +258,8 @@ chrome.runtime.onMessage.addListener(
     const receivedAt = __SYNCKAI_DEBUG__ ? Date.now() : 0;
     // Langue relue à chaque message (réglage modifié juste avant) : réponse traduite dans la nouvelle
     languageReady()
-      .then(() => dispatch(message, sender))
+      // Réponse longue (attente du quota AniList) : le worker reste éveillé jusqu'à elle (LIFE-02, Firefox coupait l'import Netflix)
+      .then(() => withKeepAlive(() => dispatch(message, sender)))
       .then((response) => {
         // Erreurs prévues (réseau, API…) renvoyées sans log : consignées ici pour le rapport de diagnostic
         const failure = describeFailedResponse(response);
