@@ -7,6 +7,7 @@ import { withStorageLock } from '../../browser/storage/lock';
 import { addedListStatus, endSequelAlerts, setSequelStates, visibleSequels, type SequelSnapshot, type SequelStore } from '../../shared/sequels';
 import type { SessionEpochs } from '../../shared/session-epochs';
 import type { ListStatus, SyncOutcome } from '../../shared/sync.types';
+import { focusLastWindow, openAlertPage } from '../alert-page';
 import { addToList } from '../controls';
 import { SEQUEL_NOTIFICATION_PREFIX, readSequelStore } from './check';
 
@@ -60,23 +61,13 @@ async function snapshotOf(id: number): Promise<Pick<SequelSnapshot, 'idMal' | 's
   return found?.snapshot ?? { idMal: null, siteUrl: `https://anilist.co/anime/${id}` };
 }
 
-/** Dernière fenêtre normale, mise au premier plan : Chrome et Firefox 149+ refusent openPopup pour une fenêtre inactive */
-async function focusLastWindow(): Promise<number | undefined> {
-  try {
-    const { id } = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
-    if (id !== undefined) await chrome.windows.update(id, { focused: true });
-    return id;
-  } catch (error) {
-    log.warn('Fenêtre introuvable :', error);
-    return undefined;
-  }
-}
-
 /** Activité dans le popup ; refusé (Firefox < 149 : pas de geste utilisateur depuis une notification), la fiche de la première suite */
-async function openGroup(): Promise<void> {
-  if (await openPopupOn('activity', await focusLastWindow())) return;
-  const [first] = visibleSequels(await readSequelStore());
-  if (first !== undefined) await chrome.tabs.create({ url: first.snapshot.siteUrl });
+async function openGroup(notificationId: string): Promise<void> {
+  if (!(await openPopupOn('activity', await focusLastWindow()))) {
+    const [first] = visibleSequels(await readSequelStore());
+    if (first !== undefined) return openAlertPage(notificationId, first.snapshot.siteUrl);
+  }
+  await chrome.notifications.clear(notificationId);
 }
 
 /** Message de la notification après « + Plan to watch » ; `added` : au moins un service a écrit */
@@ -95,8 +86,7 @@ async function addToPlanning(notificationId: string, id: number): Promise<void> 
   // de compte n'a plus d'enregistrement, et ne doit rien écrire dans la liste du compte actuel (on ouvre la fiche)
   const found = (await readSequelStore()).records.find((record) => record.snapshot.id === id);
   if (found === undefined) {
-    await chrome.tabs.create({ url: (await snapshotOf(id)).siteUrl });
-    await chrome.notifications.update(notificationId, { message: t('sequel.notification.openEntry') });
+    await openAlertPage(notificationId, (await snapshotOf(id)).siteUrl);
     return;
   }
   // `added` : l'alerte est terminée (ajoutée, ou déjà dans la liste) ; la suite rejoint les séries de la liste (« Annoncées »)
@@ -110,13 +100,11 @@ async function addToPlanning(notificationId: string, id: number): Promise<void> 
 export async function handleSequelClick(notificationId: string): Promise<void> {
   try {
     // Ouvrir d'abord, fermer ensuite : la notification reste si l'ouverture échoue
-    if (notificationId.startsWith(GROUP_PREFIX)) await openGroup();
+    if (notificationId.startsWith(GROUP_PREFIX)) await openGroup(notificationId);
     else {
       const id = sequelIdOf(notificationId);
-      if (id === null) return;
-      await chrome.tabs.create({ url: (await snapshotOf(id)).siteUrl });
+      if (id !== null) await openAlertPage(notificationId, (await snapshotOf(id)).siteUrl);
     }
-    await chrome.notifications.clear(notificationId);
   } catch (error) {
     log.error('Ouverture impossible :', error);
   }

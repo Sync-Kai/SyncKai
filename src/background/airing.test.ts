@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../i18n';
-import { AIRING_COVERED_KEY, AIRING_NOTIFIED_KEY } from '../shared/airing-keys';
+import { AIRING_COVERED_KEY, AIRING_NOTIFIED_KEY, AIRING_TARGETS_KEY } from '../shared/airing-keys';
 import { isAiringWeekCache } from '../shared/agenda';
 import { STORAGE_KEYS } from '../protocol/storage-keys';
 import type { TrackerId } from '../shared/tracker.types';
@@ -22,6 +22,11 @@ const fakes = vi.hoisted(() => ({
   checkSequels: vi.fn<() => Promise<unknown>>(),
   sequelClick: vi.fn<(id: string) => Promise<void>>(async () => undefined),
   sequelButton: vi.fn<(id: string, index: number) => Promise<void>>(async () => undefined),
+  clear: vi.fn<(id: string) => Promise<boolean>>(async () => true),
+  tabsCreate: vi.fn<(options: { url: string; windowId: number }) => Promise<unknown>>(),
+  getLastFocused: vi.fn<(query: { windowTypes: string[] }) => Promise<{ id?: number }>>(),
+  windowsUpdate: vi.fn<(id: number, options: { focused: boolean }) => Promise<unknown>>(),
+  windowsCreate: vi.fn<(options: { url: string }) => Promise<unknown>>(),
 }));
 
 vi.mock('./anilist/client', () => ({
@@ -34,7 +39,13 @@ vi.mock('./anilist/watching', () => ({ getWatchingList: fakes.getWatchingList })
 vi.mock('./sequels/check', () => ({ checkSequels: fakes.checkSequels, SEQUEL_NOTIFICATION_PREFIX: 'synckai-sequel:' }));
 vi.mock('./sequels/actions', () => ({ handleSequelClick: fakes.sequelClick, handleSequelButton: fakes.sequelButton }));
 
-const fake = installFakeChrome({ extra: { notifications: { create: fakes.create, clear: async () => true, getPermissionLevel: fakes.permission } } });
+const fake = installFakeChrome({
+  extra: {
+    notifications: { create: fakes.create, clear: fakes.clear, getPermissionLevel: fakes.permission },
+    tabs: { create: fakes.tabsCreate },
+    windows: { getLastFocused: fakes.getLastFocused, update: fakes.windowsUpdate, create: fakes.windowsCreate },
+  },
+});
 const { checkNewEpisodes, handleAiringAlarm, handleNotificationButton, handleNotificationClick } = await import('./airing');
 
 setLocale('fr');
@@ -184,6 +195,69 @@ describe('clic sur une notification', () => {
     fakes.sequelClick.mockClear();
     await handleNotificationClick('synckai-airing:1');
     expect(fakes.sequelClick).not.toHaveBeenCalled();
+  });
+
+  describe('alerte de sortie : navigateur au premier plan, notification fermée une fois la page ouverte (PNL-02)', () => {
+    const ID = 'synckai-airing:1';
+    const PAGE = 'https://anilist.co/anime/1';
+    let order: string[];
+
+    beforeEach(() => {
+      fake.reset({ ...OPEN_SESSIONS, [AIRING_TARGETS_KEY]: { [ID]: [1] } });
+      order = [];
+      fakes.clear.mockReset().mockImplementation(async () => order.push('clear') > 0);
+      fakes.getLastFocused.mockReset().mockResolvedValue({ id: 7 });
+      fakes.windowsUpdate.mockReset().mockImplementation(async () => order.push('focus'));
+      fakes.tabsCreate.mockReset().mockImplementation(async () => order.push('tab'));
+      fakes.windowsCreate.mockReset().mockImplementation(async () => order.push('window'));
+    });
+
+    it.each([
+      ['clic', () => handleNotificationClick(ID)],
+      ['bouton « Ouvrir »', () => handleNotificationButton(ID, 0)],
+    ])('%s : dernière fenêtre normale au premier plan, onglet dans cette fenêtre, puis notification fermée', async (_label, open) => {
+      await open();
+      expect(fakes.getLastFocused).toHaveBeenCalledWith({ windowTypes: ['normal'] });
+      expect(fakes.windowsUpdate).toHaveBeenCalledWith(7, { focused: true });
+      expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: PAGE, windowId: 7 });
+      expect(order).toEqual(['focus', 'tab', 'clear']);
+      expect(fakes.clear).toHaveBeenCalledWith(ID);
+    });
+
+    it('aucune fenêtre ouverte : la page s’ouvre dans une nouvelle fenêtre', async () => {
+      fakes.getLastFocused.mockRejectedValue(new Error('No last-focused window'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await handleNotificationClick(ID);
+      warn.mockRestore();
+      expect(fakes.windowsCreate).toHaveBeenCalledWith({ url: PAGE });
+      expect(order).toEqual(['window', 'clear']);
+    });
+
+    it.each([
+      ['onglet refusé', () => fakes.tabsCreate.mockRejectedValue(new Error('Tabs cannot be edited right now'))],
+      [
+        'aucune fenêtre, nouvelle fenêtre refusée',
+        () => {
+          fakes.getLastFocused.mockRejectedValue(new Error('No last-focused window'));
+          fakes.windowsCreate.mockRejectedValue(new Error('Failed to create window'));
+        },
+      ],
+    ])('ouverture impossible (%s) : la notification reste', async (_label, fail) => {
+      fail();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await handleNotificationClick(ID);
+      warn.mockRestore();
+      expect(error).toHaveBeenCalled();
+      error.mockRestore();
+      expect(fakes.clear).not.toHaveBeenCalled();
+    });
+
+    it('alerte dont la série n’est plus connue (déconnexion) : rien à ouvrir, notification fermée', async () => {
+      fake.reset(OPEN_SESSIONS);
+      await handleNotificationClick(ID);
+      expect(order).toEqual(['clear']);
+    });
   });
 });
 

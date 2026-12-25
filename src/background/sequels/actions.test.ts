@@ -13,7 +13,8 @@ const fakes = vi.hoisted(() => ({
   openPopupOn: vi.fn<(screen: string, windowId?: number) => Promise<boolean>>(),
   getLastFocused: vi.fn<(query: { windowTypes: string[] }) => Promise<{ id?: number }>>(),
   windowsUpdate: vi.fn<(id: number, options: { focused: boolean }) => Promise<unknown>>(),
-  tabsCreate: vi.fn<(options: { url: string }) => Promise<unknown>>(),
+  windowsCreate: vi.fn<(options: { url: string }) => Promise<unknown>>(),
+  tabsCreate: vi.fn<(options: { url: string; windowId: number }) => Promise<unknown>>(),
   clear: vi.fn<(id: string) => Promise<boolean>>(),
   update: vi.fn<(id: string, options: { message: string }) => Promise<boolean>>(),
 }));
@@ -21,7 +22,7 @@ const fakes = vi.hoisted(() => ({
 vi.mock('../controls', () => ({ addToList: fakes.addToList }));
 vi.mock('../../browser/popup-screen', () => ({ openPopupOn: fakes.openPopupOn }));
 
-const fake = installFakeChrome({ extra: { notifications: { clear: fakes.clear, update: fakes.update }, tabs: { create: fakes.tabsCreate }, windows: { getLastFocused: fakes.getLastFocused, update: fakes.windowsUpdate } } });
+const fake = installFakeChrome({ extra: { notifications: { clear: fakes.clear, update: fakes.update }, tabs: { create: fakes.tabsCreate }, windows: { getLastFocused: fakes.getLastFocused, update: fakes.windowsUpdate, create: fakes.windowsCreate } } });
 const { handleSequelButton, handleSequelClick, updateSequels } = await import('./actions');
 
 setLocale('fr');
@@ -64,6 +65,7 @@ beforeEach(() => {
   fakes.update.mockResolvedValue(true);
   fakes.getLastFocused.mockResolvedValue({ id: 7 });
   fakes.windowsUpdate.mockResolvedValue({});
+  fakes.windowsCreate.mockResolvedValue({});
   seedStore(record(10, 'new', 100), record(11, 'seen', 200), record(12, 'dismissed', 300));
 });
 
@@ -83,10 +85,28 @@ describe('clic sur la notification', () => {
     expect(fakes.addToList).not.toHaveBeenCalled();
   });
 
-  it('suite seule : ouvre la fiche et ferme la notification', async () => {
+  it('suite seule : navigateur au premier plan, fiche ouverte dans cette fenêtre, puis notification fermée (PNL-02)', async () => {
+    const order: string[] = [];
+    fakes.windowsUpdate.mockImplementation(async () => order.push('focus'));
+    fakes.tabsCreate.mockImplementation(async () => order.push('tab'));
+    fakes.clear.mockImplementation(async () => order.push('clear') > 0);
     await handleSequelClick('synckai-sequel:10');
-    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/10' });
+    expect(fakes.windowsUpdate).toHaveBeenCalledWith(7, { focused: true });
+    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/10', windowId: 7 });
+    expect(order).toEqual(['focus', 'tab', 'clear']);
     expect(fakes.clear).toHaveBeenCalledWith('synckai-sequel:10');
+  });
+
+  it('suite seule, aucune fenêtre normale : fiche dans une nouvelle fenêtre ; refusée, la notification reste (PNL-02)', async () => {
+    fakes.getLastFocused.mockRejectedValue(new Error('No last-focused window'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await handleSequelClick('synckai-sequel:10');
+    expect(fakes.windowsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/10' });
+    expect(fakes.clear).toHaveBeenCalledTimes(1);
+    fakes.windowsCreate.mockRejectedValue(new Error('Failed to create window'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await handleSequelClick('synckai-sequel:10');
+    expect(fakes.clear).toHaveBeenCalledTimes(1);
   });
 
   it('groupée : met au premier plan la dernière fenêtre normale, puis ouvre Activité dans cette fenêtre (XB-02)', async () => {
@@ -105,7 +125,8 @@ describe('clic sur la notification', () => {
   it('groupée, popup refusé : ouvre la fiche de la première suite visible (la plus récente)', async () => {
     fakes.openPopupOn.mockResolvedValue(false);
     await handleSequelClick('synckai-sequel:group:5');
-    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/11' });
+    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/11', windowId: 7 });
+    expect(fakes.clear).toHaveBeenCalledWith('synckai-sequel:group:5');
   });
 
   it('groupée, aucune fenêtre normale : popup tenté sans fenêtre, puis le repli', async () => {
@@ -115,7 +136,7 @@ describe('clic sur la notification', () => {
     await handleSequelClick('synckai-sequel:group:5');
     expect(fakes.windowsUpdate).not.toHaveBeenCalled();
     expect(fakes.openPopupOn).toHaveBeenCalledWith('activity', undefined);
-    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/11' });
+    expect(fakes.windowsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/11' });
   });
 });
 
@@ -166,16 +187,17 @@ describe('boutons', () => {
     expect(fakes.update).toHaveBeenCalledWith('synckai-sequel:10', { message: 'Limite atteinte' });
   });
 
-  it('bouton 0 d\u2019une ancienne notification (suite absente du store du compte actuel) : aucun ajout, la fiche s\u2019ouvre', async () => {
+  it('bouton 0 d\u2019une ancienne notification (suite absente du store du compte actuel) : aucun ajout, la fiche s\u2019ouvre au premier plan et la notification se ferme', async () => {
     await handleSequelButton('synckai-sequel:99', 0);
     expect(fakes.addToList).not.toHaveBeenCalled();
-    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/99' });
-    expect(fakes.update).toHaveBeenCalledWith('synckai-sequel:99', { message: 'Ouvrir la fiche' });
+    expect(fakes.windowsUpdate).toHaveBeenCalledWith(7, { focused: true });
+    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/99', windowId: 7 });
+    expect(fakes.clear).toHaveBeenCalledWith('synckai-sequel:99');
   });
 
   it('bouton 1 : ouvre la fiche', async () => {
     await handleSequelButton('synckai-sequel:10', 1);
-    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/10' });
+    expect(fakes.tabsCreate).toHaveBeenCalledWith({ url: 'https://anilist.co/anime/10', windowId: 7 });
     expect(fakes.addToList).not.toHaveBeenCalled();
   });
 

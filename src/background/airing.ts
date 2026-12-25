@@ -46,6 +46,7 @@ import {
 } from '../browser/storage/reviews';
 import { connectedServices, ensureAiringAlarm } from '../browser/airing-alarm';
 import { notificationsBlocked } from '../browser/notifications';
+import { openAlertPage } from './alert-page';
 import { SEQUEL_NOTIFICATION_PREFIX } from './sequels/check';
 import { handleSequelButton, handleSequelClick } from './sequels/actions';
 import { withStorageLock } from '../browser/storage/lock';
@@ -336,13 +337,13 @@ async function resolveUrl(mediaId: number): Promise<string> {
 async function openFromNotification(notificationId: string): Promise<void> {
   if (!notificationId.startsWith(AIRING_NOTIFICATION_PREFIX)) return;
   try {
-    await chrome.notifications.clear(notificationId);
     const stored = await chrome.storage.local.get(AIRING_TARGETS_KEY);
     const targets: unknown = stored[AIRING_TARGETS_KEY];
     const mediaIds: unknown = isRecord(targets) ? targets[notificationId] : undefined;
     const mediaId = isNumberArray(mediaIds) ? mediaIds[0] : undefined;
-    if (mediaId === undefined) return;
-    await chrome.tabs.create({ url: await resolveUrl(mediaId) });
+    // Série oubliée entre-temps (déconnexion, alerte trop ancienne) : rien à ouvrir, la notification se ferme
+    if (mediaId === undefined) await chrome.notifications.clear(notificationId);
+    else await openAlertPage(notificationId, await resolveUrl(mediaId));
   } catch (error) {
     log.error('Ouverture impossible :', error);
   }
