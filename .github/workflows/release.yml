@@ -22,7 +22,6 @@ concurrency:
 env:
   # Public identifiers of the extension on each store
   CHROME_EXTENSION_ID: khokcmigioggannjoojambdgioigdceb
-  AMO_ADDON_ID: synckai@sync-kai.github.io
 
 jobs:
   validate:
@@ -152,27 +151,9 @@ jobs:
           name: packages
           path: release
 
-      # AMO applies the listing fields of every upload. The full listing is therefore sent only while the
-      # add-on is not public, so that later edits made on AMO are never overwritten. Any unexpected status
-      # stops the job: a passing outage must not be mistaken for a missing add-on.
-      - name: Select the metadata to send
-        run: |
-          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --retry 3 --retry-delay 5 \
-            "https://addons.mozilla.org/api/v5/addons/addon/$AMO_ADDON_ID/")" || status="000"
-          case "$status" in
-            200)
-              jq '{version: .version}' docs/store/amo-metadata.json > amo-metadata.json
-              echo "Public add-on: version metadata only." ;;
-            401|403|404)
-              cp docs/store/amo-metadata.json amo-metadata.json
-              echo "Add-on missing or not public (HTTP $status): full listing." ;;
-            *)
-              echo "::error::Unexpected AMO status (HTTP $status): nothing was uploaded, re-run the failed jobs."
-              exit 1 ;;
-          esac
-
       # web-ext builds its own archive from a folder, hence the extracted package. It does not wait for the
-      # review (--approval-timeout 0): AMO publishes the version once approved.
+      # review (--approval-timeout 0): AMO publishes the version once approved. The metadata file is also the
+      # source of the public listing: edits made by hand on AMO are overwritten.
       - name: Upload and submit for review
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
@@ -192,7 +173,7 @@ jobs:
             --source-dir amo-package \
             --artifacts-dir web-ext-artifacts \
             --channel listed \
-            --amo-metadata amo-metadata.json \
+            --amo-metadata docs/store/amo-metadata.json \
             --upload-source-code "release/synckai-$VERSION-source.zip" \
             --approval-timeout 0
 

@@ -4,7 +4,7 @@ Add-on: Gecko ID `synckai@sync-kai.github.io`, **listed** channel, MIT license. 
 
 ## Sent by the workflow
 
-[`amo-metadata.json`](amo-metadata.json) is passed to `web-ext sign --amo-metadata` (fields of the [AMO API v5](https://mozilla.github.io/addons-server/topics/api/addons.html#create)) as long as the add-on is not public:
+[`amo-metadata.json`](amo-metadata.json) is passed to `web-ext sign --amo-metadata` (fields of the [AMO API v5](https://mozilla.github.io/addons-server/topics/api/addons.html#create)) with every version:
 
 | Field | Content |
 | --- | --- |
@@ -15,7 +15,7 @@ Add-on: Gecko ID `synckai@sync-kai.github.io`, **listed** channel, MIT license. 
 | `version.license` | `MIT` |
 | `version.approval_notes` | build (`BUILD.md`, `npm ci --ignore-scripts`) and test instructions, contacted hosts ("Network connections" table in `PRIVACY.md`), Netflix, Disney+, Prime Video and `web_accessible_resources` for the reviewers; sent with every version |
 
-As long as the add-on is not public (first version still under review), the full listing is sent again with every version: it must stay up to date. Once the add-on is public, only `version` is sent: the listing fields are then edited in the Developer Hub (or by changing the file and sending it again by hand). After changing the `listing-*.md` texts, carry the changes over to this file to keep both stores aligned.
+This file is the only source of the listing (owner's decision of 2026-12-25; until 2.6.0 only `version` was sent once the add-on was public, and the French and German texts had stayed at a version older than 2.5): never edit these fields in the Developer Hub, the next version overwrites them. After changing the `listing-*.md` texts, carry the changes over to this file to keep both stores aligned.
 
 ## To complete by hand (Developer Hub)
 

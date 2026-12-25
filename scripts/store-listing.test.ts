@@ -1,7 +1,7 @@
 /**
  * Fiche AMO alignée sur les fiches du Chrome Web Store : chaque plateforme citée dans docs/store/listing-*.md
- * figure aussi dans la description de docs/store/amo-metadata.json (en-US, fr, de). Tant que le module n'est pas
- * public sur AMO, release.yml renvoie cette fiche complète avec chaque version (Netflix oublié en 2.1.0).
+ * figure aussi dans la description de docs/store/amo-metadata.json (en-US, fr, de).
+ * release.yml envoie cette fiche complète avec chaque version (Netflix oublié en 2.1.0).
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
