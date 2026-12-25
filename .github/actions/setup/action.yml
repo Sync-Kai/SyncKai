@@ -1,0 +1,40 @@
+name: Set up the toolchain
+description: Installs Node.js, the npm dependencies from the lockfile and, on request, a pinned test browser.
+
+inputs:
+  browser:
+    description: Browser to install for Puppeteer (chrome or chrome-headless-shell). None by default.
+    default: ''
+
+outputs:
+  browser-path:
+    description: Path of the installed browser executable.
+    value: ${{ steps.browser.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    # No npm cache on a release tag: published packages and store credentials never depend on
+    # files restored from another run
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        cache: ${{ github.ref_type != 'tag' && 'npm' || '' }}
+
+    # Exact lockfile versions, without running any package install script
+    - run: npm ci --ignore-scripts
+      shell: bash
+
+    # "pinned" is the build Puppeteer declares for its own version, hence set by the lockfile
+    - id: browser
+      if: inputs.browser != ''
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
+      run: |
+        path="$(npx --no-install puppeteer browsers install "$BROWSER@pinned" --format '{{path}}' | tail -n 1)"
+        if [ ! -x "$path" ]; then
+          echo "::error::$BROWSER not found after installation (got: $path)."
+          exit 1
+        fi
+        echo "path=$path" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,70 @@
+name: Translations
+
+# Advisory check of the interface in its 21 languages: a text that is too long raises a warning and never
+# blocks a merge or a release. The report is in the run summary, the annotated screenshots in the artifact.
+on:
+  push:
+    branches: [main, develop]
+    paths: &interface
+      - .github/workflows/translations.yml
+      - package-lock.json
+      - scripts/e2e/**
+      - scripts/screenshots/**
+      - src/**
+      - '!src/background/**'
+      - '!src/content/**'
+      - '!src/**/*.test.*'
+  pull_request:
+    paths: *interface
+
+permissions:
+  contents: read
+
+concurrency:
+  group: translations-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  layout:
+    name: Interface layout (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          browser: chrome-headless-shell
+
+      - name: Check the layout in every language
+        id: layout
+        continue-on-error: true
+        env:
+          SYNCKAI_I18N_LAYOUT_DIR: ${{ runner.temp }}/i18n-layout
+        run: npm run test:i18n-layout
+
+      - name: Report the findings
+        if: always()
+        env:
+          REPORT: ${{ runner.temp }}/i18n-layout/report.md
+          OUTCOME: ${{ steps.layout.outcome }}
+        run: |
+          if [ ! -f "$REPORT" ]; then
+            echo "::warning::Layout report missing: the check did not run to completion."
+            exit 0
+          fi
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$OUTCOME" != "success" ]; then
+            findings="$(grep -m1 -E '^\*\*[0-9]+ findings?\*\*' "$REPORT" | tr -d '*' || true)"
+            echo "::warning title=Translation layout::${findings:-Findings reported}. See the run summary and the i18n-layout artifact."
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: i18n-layout
+          path: ${{ runner.temp }}/i18n-layout
+          if-no-files-found: ignore
+          retention-days: 14

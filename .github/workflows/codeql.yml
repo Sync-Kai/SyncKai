@@ -1,14 +1,13 @@
 name: CodeQL
 
-# Analyse statique (SAST) du code JavaScript / TypeScript, requêtes par défaut : alertes dans
-# Security › Code scanning. Audit 2026-10-15 (5-security-quality.md › 3.8, point 4), gratuit pour un dépôt public.
+# Static security analysis of the source code. Alerts: Security › Code scanning.
 on:
   push:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
   schedule:
-    # Chaque lundi à 05:17 UTC : nouvelles requêtes CodeQL appliquées au code inchangé
+    # Every Monday at 05:17 UTC: applies the new CodeQL queries to unchanged code
     - cron: '17 5 * * 1'
 
 permissions: {}
@@ -19,19 +18,19 @@ concurrency:
 
 jobs:
   analyze:
-    name: Analyse (javascript-typescript)
+    name: Security analysis
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
-      # Envoi des résultats SARIF dans Code scanning
+      # Uploads the results to Code scanning
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # build-mode none : sources analysées sans build ni npm ci (aucune dépendance installée)
+      # The sources are analyzed as they are, without a build or any installed dependency
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: javascript-typescript

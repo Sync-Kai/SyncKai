@@ -1,213 +1,153 @@
 name: CI
 
+# Quality gate. Runs on every push to a main branch and on every pull request, and is called by
+# release.yml: the packages sent to the stores are built and checked by the jobs below.
 on:
   push:
     branches: [main, develop]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
-# Un seul run par branche / PR : un nouveau push annule le précédent
+# One run per branch or pull request: a new push cancels the previous run
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: Types, tests et build
+  static-analysis:
+    name: Static analysis
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
 
-      # Aucun script d'installation : pas de navigateur téléchargé par puppeteer, versions du lockfile uniquement
-      - run: npm ci --ignore-scripts
+      - uses: ./.github/actions/setup
 
-      # Mêmes vérifications que `npm run verify` en local, en étapes séparées
-      - name: Types (extension, scripts, captures, e2e)
+      - name: Type check
         run: npm run typecheck
 
-      # Lint typé : promesses non gérées, async mal placées, switch non exhaustifs, any
       - name: Lint
         run: npm run lint
 
-      - name: Tests
-        run: npx vitest run
-
-      - name: Build
-        run: npm run build
-
-      - name: Build Firefox + web-ext lint
-        run: npm run build:firefox && npm run lint:firefox
-
-      # Paquets construits : fichiers référencés, web_accessible_resources, IIFE Netflix, permissions, budgets
-      - name: Vérification des paquets construits
-        run: npm run verify:build
-
-      # Comme le relecteur AMO : archive des sources décompressée ailleurs, build sans SOURCE_DATE_EPOCH
-      # (horodatage lu dans .source-date-epoch), puis comparaison avec le build Firefox du dépôt
-      - name: Build Firefox reproductible depuis l'archive des sources
-        run: |
-          npm run package:source
-          repro="$(mktemp -d)/synckai-source"
-          unzip -q release/synckai-*-source.zip -d "$repro"
-          (cd "$repro" && env -u SOURCE_DATE_EPOCH npm ci --ignore-scripts --no-audit --no-fund && env -u SOURCE_DATE_EPOCH npm run build:firefox)
-          diff -r dist-firefox "$repro/dist-firefox"
-          echo "Build Firefox identique depuis l'archive des sources ($repro)."
-
-  e2e:
-    name: Tests de bout en bout (popup)
+  # Fails on a failing test or when coverage drops below scripts/coverage-thresholds.json
+  unit-tests:
+    name: Unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
 
-      - run: npm ci --ignore-scripts
+      - uses: ./.github/actions/setup
 
-      # Chrome headless (shell) utilisé par Puppeteer, dans ~/.cache/puppeteer : build épinglé par puppeteer (lockfile)
-      - name: Chrome headless pour Puppeteer
-        run: npx --no-install puppeteer browsers install chrome-headless-shell@pinned
+      # Console output is kept for failing tests only
+      - name: Run the tests with coverage
+        run: npm run coverage -- --silent=passed-only --coverage.reportsDirectory="$RUNNER_TEMP/coverage"
 
-      - name: Tests de bout en bout
-        run: npm run test:e2e
-
-  # Mise en page des 21 langues (popup, panneau à 360 / 320 px, page d'import) : informatif, jamais bloquant.
-  # Une traduction trop longue ne doit ni bloquer une fusion ni une release (voir docs/memory/i18n.md) : le job reste
-  # vert, un avertissement signale les anomalies, le rapport s'affiche dans le résumé du run et les captures annotées
-  # sont jointes en artefact. Police de secours de Linux plus large que celle de Windows : les anomalies trouvées ici
-  # sont réelles pour les utilisateurs Linux / macOS.
-  i18n-layout:
-    name: Mise en page des langues (informatif)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-
-      - run: npm ci --ignore-scripts
-
-      - name: Chrome headless pour Puppeteer
-        run: npx --no-install puppeteer browsers install chrome-headless-shell@pinned
-
-      - name: Contrôle de mise en page
-        id: layout
-        continue-on-error: true
-        env:
-          SYNCKAI_I18N_LAYOUT_DIR: ${{ runner.temp }}/i18n-layout
-        run: npm run test:i18n-layout
-
-      - name: Rapport
-        if: always()
-        env:
-          SYNCKAI_I18N_LAYOUT_DIR: ${{ runner.temp }}/i18n-layout
-          OUTCOME: ${{ steps.layout.outcome }}
-        run: |
-          report="$SYNCKAI_I18N_LAYOUT_DIR/report.md"
-          if [ ! -f "$report" ]; then
-            echo "::warning::i18n layout report missing: the check did not run to the end."
-            exit 0
-          fi
-          cat "$report" >> "$GITHUB_STEP_SUMMARY"
-          summary=$(grep -m1 -E '^\*\*[0-9]+ findings?\*\*' "$report" | tr -d '*' || true)
-          if [ "$OUTCOME" != "success" ]; then
-            echo "::warning title=i18n layout::${summary:-findings} — see the run summary and the i18n-layout artifact."
-          fi
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: i18n-layout
-          path: ${{ runner.temp }}/i18n-layout
-          if-no-files-found: ignore
-          retention-days: 14
-
-  # Couverture des tests unitaires en cliquet (décision 5 de l'audit 2026-10-15) : seuils de
-  # scripts/coverage-thresholds.json (branches, instructions, fonctions, lignes), le job échoue seulement si l'une des
-  # valeurs baisse. Une valeur à plus d'un point au-dessus de son seuil donne un avertissement (décision 13 de l'audit
-  # 2026-11-10) : relever le seuil à la main. Résumé des valeurs dans celui du run.
-  coverage:
-    name: Couverture (cliquet)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-
-      - run: npm ci --ignore-scripts
-
-      - name: Tests avec couverture
-        run: npm run coverage -- --coverage.reportsDirectory="$RUNNER_TEMP/coverage"
-
-      - name: Résumé
+      # Warns when a value exceeds its threshold by more than one point: the threshold is raised by hand
+      - name: Report coverage
         if: always()
         run: |
           summary="$RUNNER_TEMP/coverage/coverage-summary.json"
           if [ ! -f "$summary" ]; then
-            echo "::warning::Coverage summary missing: the tests did not run to the end."
+            echo "::warning::Coverage summary missing: the tests did not run to completion."
             exit 0
           fi
           jq -r '.total | "| Coverage | % |\n|---|---|\n| Branches | \(.branches.pct) |\n| Statements | \(.statements.pct) |\n| Functions | \(.functions.pct) |\n| Lines | \(.lines.pct) |"' "$summary" >> "$GITHUB_STEP_SUMMARY"
-          jq -r --slurpfile limits scripts/coverage-thresholds.json '.total as $m | $limits[0] | to_entries[] | select($m[.key].pct - .value > 1) | "::warning title=Coverage ratchet::\(.key) at \($m[.key].pct) %, more than 1 point above its threshold of \(.value) %: raise it in scripts/coverage-thresholds.json."' "$summary"
+          jq -r --slurpfile limits scripts/coverage-thresholds.json '.total as $m | $limits[0] | to_entries[] | select($m[.key].pct - .value > 1) | "::warning title=Coverage::\(.key) at \($m[.key].pct)%, more than one point above its \(.value)% threshold: raise it in scripts/coverage-thresholds.json."' "$summary"
 
-  # Extension construite dans un vrai Chromium (npm run test:ext, scripts/ext-e2e) : informatif (décision 4 de
-  # l'audit 2026-10-15), sur les pushs vers develop seulement ; à rendre requis dans release.yml après deux semaines
-  # stables. Chrome for Testing épinglé par puppeteer (lockfile) : le Chrome de marque ignore --load-extension depuis
-  # la 137 et chrome-headless-shell ne charge pas les extensions. Headless, pas de serveur X ; CI=true (GitHub)
-  # ajoute --no-sandbox (scripts/ext-e2e/harness.ts). Captures des pages en échec jointes en artefact.
-  test-ext:
-    name: Extension réelle (test:ext, informatif)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+  package:
+    name: Packages
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    continue-on-error: true
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
 
-      - run: npm ci --ignore-scripts
+      - uses: ./.github/actions/setup
 
-      # Chemin de l'exécutable : dernière ligne de la sortie (--format), passé au harnais par SYNCKAI_EXT_CHROME
-      - name: Chrome for Testing pour Puppeteer
+      # release/synckai-<version>-{chrome,firefox,source}.zip
+      - name: Build the Chrome, Firefox and source archives
+        run: npm run package:all
+
+      - name: Validate the Firefox package
+        run: npm run lint:firefox
+
+      # Referenced files, web-accessible resources, permissions and size budgets
+      - name: Verify the package contents
+        run: npm run verify:build
+
+      # Same procedure as an AMO reviewer: build from the source archive alone, then compare with the package
+      - name: Reproduce the Firefox package from the source archive
         run: |
-          chrome="$(npx --no-install puppeteer browsers install chrome@pinned --format '{{path}}' | tail -n 1)"
-          if [ ! -x "$chrome" ]; then
-            echo "::error::Chrome for Testing not found after install (got: $chrome)."
-            exit 1
-          fi
-          echo "SYNCKAI_EXT_CHROME=$chrome" >> "$GITHUB_ENV"
+          unset SOURCE_DATE_EPOCH
+          work="$(mktemp -d)"
+          unzip -q release/synckai-*-source.zip -d "$work/source"
+          unzip -q release/synckai-*-firefox.zip -d "$work/package"
+          (cd "$work/source" && npm ci --ignore-scripts --no-audit --no-fund && npm run build:firefox)
+          diff -r "$work/package" "$work/source/dist-firefox"
+          echo "The source archive reproduces the Firefox package."
 
-      - name: Tests de l'extension réelle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+  e2e-tests:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          browser: chrome-headless-shell
+
+      - name: Run the interface tests
+        run: npm run test:e2e
+
+  # The built extension loaded in Chrome for Testing: branded Chrome ignores --load-extension and
+  # chrome-headless-shell does not support extensions
+  extension-tests:
+    name: Extension tests (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          browser: chrome
+
+      - name: Run the extension tests
         env:
+          SYNCKAI_EXT_CHROME: ${{ steps.setup.outputs.browser-path }}
           SYNCKAI_EXT_E2E_DIR: ${{ runner.temp }}/ext-e2e
-        run: npm run test:ext
+        run: npm run test:ext -- --shard=${{ matrix.shard }}/2
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: test-ext-failures
+          name: extension-test-failures-${{ matrix.shard }}
           path: ${{ runner.temp }}/ext-e2e/**/failure/*.png
           if-no-files-found: ignore
           retention-days: 14

@@ -1,11 +1,10 @@
-# Mises à jour de version, mensuelles et groupées (développeur seul : peu de PR).
-# Les alertes et mises à jour de sécurité s'activent à part, dans Settings › Code security
-# (Dependabot alerts + Dependabot security updates) : elles ne suivent pas ce calendrier.
+# Monthly, grouped version updates. Security updates do not follow this schedule: they are enabled in
+# Settings › Code security.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    # Gitflow : les dépendances passent par develop (main ne reçoit que des releases)
+    # Gitflow: dependencies land on develop, main only receives releases
     target-branch: develop
     schedule:
       interval: monthly
@@ -14,24 +13,27 @@ updates:
       prefix: chore
       include: scope
     groups:
-      # Tout l'outillage (le paquet n'a aucune dépendance de production) : une PR pour les mineures et correctifs
+      # One pull request for the minor and patch updates of the whole toolchain
       dev-dependencies:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # TypeScript 6.1+ / 7 : bloqué par le peer de typescript-eslint (<6.1.0), migration à part
+      # TypeScript 6.1 and later: not supported by typescript-eslint yet (peer dependency <6.1.0)
       - dependency-name: typescript
         update-types: [version-update:semver-major, version-update:semver-minor]
-      # web-ext épinglé (release.yml, 10.x) : une majeure se valide sur une branche chore/ dédiée
-      # (web-ext lint, options de web-ext sign, override de shell-quote dans package.json à revoir)
+      # Used to submit releases to AMO: a major version is validated on its own branch
+      # (lint, sign options, shell-quote override in package.json)
       - dependency-name: web-ext
         update-types: [version-update:semver-major]
-      # Types alignés sur Node 24 (.nvmrc, CI) : une majeure décrirait des API absentes du runtime
+      # Follows the Node.js version of .nvmrc: a newer major would describe APIs missing at runtime
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
-    directory: /
+    # The root covers the workflows only, local actions have to be listed
+    directories:
+      - /
+      - /.github/actions/*
     target-branch: develop
     schedule:
       interval: monthly

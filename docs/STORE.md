@@ -101,15 +101,29 @@ No permission or store justification changes: `docs/store/permissions.md` and `P
 
 ### Workflows
 
-- **`.github/workflows/ci.yml`**: on every push to `main`/`develop` and on every pull request, type-checks (`src` and `scripts`), runs the tests, the Chrome and Firefox builds and `web-ext lint`.
-- **`.github/workflows/release.yml`**: on every pushed `vx.y.z` tag, four jobs:
+All workflows share the local action `.github/actions/setup` (Node.js version of `.nvmrc`, `npm ci --ignore-scripts`, optional browser at the build pinned by `puppeteer` in the lockfile).
+
+- **`.github/workflows/ci.yml`**: the quality gate, on every push to `main`/`develop`, on every pull request and, called by `release.yml`, on every version tag. Its jobs run in parallel and all of them are blocking:
+
+  | Job | Content |
+  | --- | --- |
+  | `static-analysis` | type check of the sources and scripts, ESLint |
+  | `unit-tests` | unit tests, with the coverage thresholds of `scripts/coverage-thresholds.json` |
+  | `package` | the Chrome, Firefox and source archives (`npm run package:all`, `packages` artifact), `web-ext lint`, `verify:build`, Firefox package rebuilt from the source archive and compared |
+  | `e2e-tests` | interface tests in headless Chrome (`npm run test:e2e`) |
+  | `extension-tests` | the built extension in Chrome for Testing (`npm run test:ext`), in two halves |
+
+- **`.github/workflows/translations.yml`**: layout of the interface in its 21 languages, when an interface file changes. Advisory: it warns, it never blocks.
+- **`.github/workflows/codeql.yml`**: security analysis, on every push and pull request, and every Monday.
+- **`.github/workflows/release.yml`**: on every pushed `vx.y.z` tag, five jobs:
 
   ```text
-  build ──┬── chrome ───┬── github-release
-          └── firefox ──┘
+  validate ─────┬── chrome ───┬── github-release
+  quality-gate ─┴── firefox ──┘
   ```
 
-  1. **build**: checks that the tagged commit is contained in `origin/main` (`git merge-base --is-ancestor`, otherwise nothing is uploaded) and that the tag version = `package.json` = `manifest.json`, installs the dependencies without install scripts (`npm ci --ignore-scripts`), runs the tests (including `scripts/store-permissions.test.ts`: every manifest permission has its justification in `docs/store/permissions.md`) and the end-to-end tests (headless Chrome at the version pinned by `puppeteer` in the lockfile: `chrome-headless-shell@pinned`), then `npm run package:all` → `release/synckai-<version>-chrome.zip`, `-firefox.zip` and `-source.zip` (`git archive` of the tag), `web-ext lint` and the notes extracted from `CHANGELOG.md` (`scripts/changelog-notes.ts`). Everything is passed to the next jobs (`release` artifact).
+  1. **validate**: checks that the tagged commit is contained in `origin/main` (`git merge-base --is-ancestor`, otherwise nothing is uploaded) and that the tag version = `package.json` = `manifest.json`, then extracts the notes from `CHANGELOG.md` (`scripts/changelog-notes.ts`, `release-notes` artifact).
+     **quality-gate** (in parallel): the whole of `ci.yml` on the tag, without any npm cache. A single failure blocks both stores; among the unit tests, `scripts/store-permissions.test.ts` checks that every manifest permission has its justification in `docs/store/permissions.md`. Its `packages` artifact (`synckai-<version>-chrome.zip`, `-firefox.zip` and `-source.zip`, the `git archive` of the tag) is what the next jobs send.
   2. **chrome**: uploads the Chrome archive to the Chrome Web Store and **submits it for review** (`chrome-webstore-upload-cli`): the version goes live automatically once approved.
   3. **firefox** (in parallel): `web-ext sign --channel listed` uploads the Firefox package **and the source archive** to AMO, then submits it for review without waiting (`--approval-timeout 0`): AMO publishes the version once approved. The full listing (`docs/store/amo-metadata.json`) is only sent while the add-on is not public; after that, only the version metadata (license, reviewer notes) is sent, so manual edits made on AMO are not overwritten. The add-on status is read from AMO's public API: 200 → public add-on; 401, 403 or 404 → missing or not public; any other code (5xx, 429, timeout, after 3 attempts) fails the job without uploading anything.
   4. **github-release**: if the Chrome Web Store accepted the version (even if AMO failed), creates the GitHub release with the three zips, the changelog notes and a status line ("Chrome Web Store: submitted for review · Firefox (AMO): …"). If the release already exists (created by hand, run restarted), it updates it (`gh release edit`, then `gh release upload --clobber`) instead of failing.
@@ -124,10 +138,11 @@ Each job only has the permissions it needs (`contents: write` only for the GitHu
 - **Chrome Web Store rejected: "Your submission does not meet the requirements to be published"**: a permission or host has no justification in the dashboard's **Privacy practices** tab (the case of 2.0.0 and 2.1.0). The package is uploaded but not submitted; AMO, in parallel, has usually already accepted the version. Recovery:
   1. Dashboard → **Privacy practices** tab → paste the blocks from [docs/store/permissions.md](store/permissions.md) (justification of each permission, single host field) → **Save draft**.
   2. **Either** *Actions › run › Re-run failed jobs*, without submitting anything in the dashboard: the `chrome` job uploads the same zip again (it replaces the unpublished draft, to be confirmed the first time this happens) and submits it, then `github-release` creates the release. AMO is not uploaded to again (job succeeded).
-  3. **Or**, if this new upload is rejected or if the version was already submitted by hand (**Submit for review** in the dashboard; any upload is then rejected during the review): do not rerun, create the GitHub release from the run artifact:
+  3. **Or**, if this new upload is rejected or if the version was already submitted by hand (**Submit for review** in the dashboard; any upload is then rejected during the review): do not rerun, create the GitHub release from the run artifacts:
 
      ```bash
-     gh run download <run-id> --repo Sync-Kai/SyncKai -n release -D release-x.y.z
+     gh run download <run-id> --repo Sync-Kai/SyncKai -n packages -D release-x.y.z
+     gh run download <run-id> --repo Sync-Kai/SyncKai -n release-notes -D release-x.y.z
      printf '\n---\n\nChrome Web Store: submitted for review · Firefox (AMO): submitted for review\n' >> release-x.y.z/notes.md
      gh release create vx.y.z release-x.y.z/synckai-x.y.z-{chrome,firefox,source}.zip \
        --repo Sync-Kai/SyncKai --title "SyncKai x.y.z" --notes-file release-x.y.z/notes.md --verify-tag
@@ -135,7 +150,7 @@ Each job only has the permissions it needs (`contents: write` only for the GitHu
 
      Adjust the AMO status to the result of the `firefox` job. A later *Re-run* of `github-release` would update this release instead of failing.
   4. Prevention: `scripts/store-permissions.test.ts` turns CI red as soon as a permission is added without a section in `permissions.md`; copy these blocks into the Privacy practices tab **before** the tag (see *Release routine*).
-- **Tag not on `main`** (the `build` job reports that the tag is not on main): nothing is uploaded. Delete the tag (`git push --delete origin vx.y.z`, `git tag -d vx.y.z`), merge the release into `main` (`--ff-only`), tag the `main` commit again and push.
+- **Tag not on `main`** (the `validate` job reports it): nothing is uploaded. Delete the tag (`git push --delete origin vx.y.z`, `git tag -d vx.y.z`), merge the release into `main` (`--ff-only`), tag the `main` commit again and push.
 - **AMO status unknown** (HTTP 5xx, 429, timeout): transient AMO outage, nothing was sent to AMO; *Re-run failed jobs* later.
 - **AMO rejects the metadata** ("Submission failed (2): Bad Request", for instance `approval_notes` over 3000 characters, the case of 2.2.0): a *Re-run* would send the tag's file again, hence the same error. Fix `docs/store/amo-metadata.json` on `develop` (`scripts/store-listing.test.ts` checks the limits), then upload the version by hand: Developer Hub › *Submit a New Version* › `synckai-x.y.z-firefox.zip` from the GitHub release (`gh release download vx.y.z --pattern "*.zip" --dir release`), **answer Yes to the source code question** and attach `synckai-x.y.z-source.zip`, paste the fixed reviewer notes (with the real tag instead of `vX.Y.Z`).
 - **Only AMO failed**: the GitHub release is created with "Firefox (AMO): failed, will be resubmitted"; rerun the `firefox` job (*Re-run failed jobs*) or upload `release/synckai-<version>-firefox.zip` + `-source.zip` by hand on the [Developer Hub](https://addons.mozilla.org/developers/addons). Fix the release status line by hand (`gh release edit`).
