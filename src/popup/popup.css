@@ -10,6 +10,13 @@
     overflow: hidden;
   }
 
+  /* Firefox mesure la largeur du contenu dans le flux, pas celle de `html` : sans ce bloc (`body` est hors flux), popup de 1 px */
+  html::before {
+    content: '';
+    display: block;
+    width: 496px;
+  }
+
   /* Calé sur le viewport réel (déjà plafonné) sans nourrir la taille du contenu : la barre d'état reste visible, la liste défile */
   body {
     position: fixed;

@@ -598,6 +598,17 @@ describe('popup (bout en bout)', () => {
     await page.waitForFunction(() => document.querySelector('main [aria-busy="false"]') !== null);
   });
 
+  it('largeur du contenu dans le flux : Firefox mesure la popup dessus, sans lire celle de `html` (sinon une barre de 1 px)', async () => {
+    const page = await openPopup();
+    await page.waitForSelector(sel(`more-${SOLO}`));
+    // `max-content` : largeur préférée du contenu, celle que Firefox demande (rien dans le flux : 0)
+    const width = await page.evaluate(() => {
+      document.documentElement.style.width = 'max-content';
+      return document.documentElement.getBoundingClientRect().width;
+    });
+    expect(width).toBe(496);
+  });
+
   it('496 × 545 : « Actualiser » entier et cliquable, Activité défile jusqu’à sa fin, barre d’état visible', async () => {
     const page = await openPopup();
     await page.setViewport({ width: 496, height: 545 });

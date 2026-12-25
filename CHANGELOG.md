@@ -21,6 +21,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ### Fixed
 
+- **Firefox**: the popup opens at its normal size again. Since 2.5.0 it showed only a thin vertical line under the toolbar button.
 - **AniList outage**: when AniList suspends its service, an episode you finish is now kept and sent again later, as when the network is down, instead of being dropped after an error message.
 - **Schedule**: an episode SyncKai just synced is now ticked off in the side panel too, and series you added or dropped elsewhere show up: the Schedule reads your *Watching* list again when it is out of date, instead of keeping the one from the last time you opened the popup.
 - **Release and sequel alerts**: clicking an alert now brings your browser window to the front, opens a new window when none is open, and closes the notification only once the page is open.
