@@ -59,6 +59,8 @@ const KAIJU_CR = { seriesId: 'GG5H5XQ7D', seriesSlug: 'kaiju-no-8', animeTitle: 
 const DR_STONE_CR = { seriesId: 'GYEXQKJG6', seriesSlug: 'dr-stone', animeTitle: 'Dr. STONE' };
 const SLIME_CR = { seriesId: 'GYZJ43JMR', seriesSlug: 'that-time-i-got-reincarnated-as-a-slime', animeTitle: 'Moi, quand je me réincarne en Slime' };
 const FRIEREN_CR = { seriesId: 'GG5H5XQX4', seriesSlug: 'frieren-beyond-journeys-end', animeTitle: 'Frieren: Beyond Journey’s End' };
+/** Page publique disneyplus.com/fr-fr/browse/entity-d45b72d4-…, relevée le 2026-12-25 : 3 saisons, « 2021 – 2026 » */
+const TOKYO_DISNEY_SIGNALS = { seriesStartYear: 2021, source: 'page publique Disney+ (fr-fr) du 2026-12-25 : 2021 – 2026, saison 1 de 24 épisodes, saisons 2 et 3 (page hongroise : saisons 2 et 3 seulement, mêmes numéros)' };
 const AOT_CR = { seriesId: 'GR751KNZY', seriesSlug: 'attack-on-titan', animeTitle: 'Attack on Titan' };
 const EIGHTY_SIX_CR = { seriesId: 'GVDHX8DM5', seriesSlug: '86-eighty-six', animeTitle: '86 EIGHTY-SIX' };
 /**
@@ -873,6 +875,66 @@ export const CASES: readonly CorpusCase[] = [
     signals: { episodeDurationS: 1524, source: 'trace de débogage du 2026-12-25 (durée lue dans la barre du lecteur ; année et nombre d’épisodes non relevés)' },
     searches: ['Go! Go! Loser Ranger!'],
     expected: high(158417, 1),
+  },
+  {
+    id: 'dp-tokyo-revengers-s1e1',
+    kind: 'episode',
+    note: 'Tokyo Revengers S1E1 : fiche de la saison 1 au titre de la série, liée par AniList à Crunchyroll et Netflix seulement (avant : S1 envoyée sur la fiche de la saison 2).',
+    anilist: 'tokyo-revengers',
+    episode: disney('Tokyo Revengers', 'tokyo-revengers-s1e1', { seasonNumber: 1, seasonTitle: null, seasonEpisodeNumber: 1, displayedEpisodeNumber: 1 }),
+    signals: TOKYO_DISNEY_SIGNALS,
+    searches: ['Tokyo Revengers'],
+    expected: high(120120, 1),
+  },
+  {
+    id: 'dp-tokyo-revengers-s1e24',
+    kind: 'episode',
+    note: 'Tokyo Revengers S1E24, dernier épisode de la saison 1 (24 épisodes sur Disney+ comme sur AniList).',
+    anilist: 'tokyo-revengers',
+    episode: disney('Tokyo Revengers', 'tokyo-revengers-s1e24', { seasonNumber: 1, seasonTitle: null, seasonEpisodeNumber: 24, displayedEpisodeNumber: 24 }),
+    signals: TOKYO_DISNEY_SIGNALS,
+    searches: ['Tokyo Revengers'],
+    expected: high(120120, 24),
+  },
+  {
+    id: 'dp-tokyo-revengers-s2e1',
+    kind: 'episode',
+    note: 'Tokyo Revengers S2E1 (« It Is What It Is ») : « Season 2 », pas la suite de 2026.',
+    anilist: 'tokyo-revengers',
+    episode: disney('Tokyo Revengers', 'tokyo-revengers-s2e1', { seasonNumber: 2, seasonTitle: null, seasonEpisodeNumber: 1, displayedEpisodeNumber: 1 }),
+    signals: TOKYO_DISNEY_SIGNALS,
+    searches: ['Tokyo Revengers'],
+    expected: high(142853, 1),
+  },
+  {
+    id: 'dp-tokyo-revengers-s2e14',
+    kind: 'episode',
+    note: 'Tokyo Revengers S2E14 (« The Longest Day ») : Disney+ réunit « Season 2 » (13 ép.) et « Season 2 Part 2 » dans sa saison 2.',
+    anilist: 'tokyo-revengers',
+    episode: disney('Tokyo Revengers', 'tokyo-revengers-s2e14', { seasonNumber: 2, seasonTitle: null, seasonEpisodeNumber: 14, displayedEpisodeNumber: 14 }),
+    signals: TOKYO_DISNEY_SIGNALS,
+    searches: ['Tokyo Revengers'],
+    expected: high(163329, 1),
+  },
+  {
+    id: 'dp-tokyo-revengers-s3e1',
+    kind: 'episode',
+    note: 'Tokyo Revengers S3E1 (« Break Up », octobre 2026) : suite « War of the Three Titans », sans lien Disney+ sur AniList.',
+    anilist: 'tokyo-revengers',
+    episode: disney('Tokyo Revengers', 'tokyo-revengers-s3e1', { seasonNumber: 3, seasonTitle: null, seasonEpisodeNumber: 1, displayedEpisodeNumber: 1 }),
+    signals: TOKYO_DISNEY_SIGNALS,
+    searches: ['Tokyo Revengers'],
+    expected: high(178083, 1),
+  },
+  {
+    id: 'dp-tokyo-revengers-series-s2',
+    kind: 'series',
+    note: 'Page de série Tokyo Revengers, saison 2 affichée (trace de débogage du 2026-12-25 : la fiche de 2026 était proposée).',
+    anilist: 'tokyo-revengers',
+    page: seriesPage({ platform: 'disney', seriesId: 'd45b72d4-3c8d-4961-960a-c0c182890189', seriesSlug: null, seriesTitle: 'Tokyo Revengers', seasonNumber: 2, seasonTitle: null }),
+    signals: TOKYO_DISNEY_SIGNALS,
+    searches: ['Tokyo Revengers'],
+    expected: high(142853),
   },
   {
     id: 'dp-the-fable-s1e1',

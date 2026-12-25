@@ -74,6 +74,33 @@ describe('candidateSteps (pipeline sur un CandidateSet)', () => {
     expect(collected.candidates.map((c) => [c.id, c.link])).toEqual([[1, 'id'], [2, null]]);
   });
 
+  describe('préquelle liée seulement à d’autres plateformes, au titre de la série (Tokyo Revengers saison 1)', () => {
+    const second = media({
+      id: 2,
+      titles: ['Foo: Winter', 'Foo Season 2'],
+      startDate: { year: 2020, month: 1, day: 1 },
+      externalLinkUrls: ['https://www.disneyplus.com/series/foo/4HFbN55sAh0i', 'https://www.crunchyroll.com/series/GSERIES/foo'],
+      relations: [{ relationType: 'PREQUEL', id: 1, type: 'ANIME', format: 'TV' }],
+    });
+    const first = (titles: string[]): AniListMedia => ({ ...S1, titles, externalLinkUrls: ['https://www.netflix.com/title/81000001'] });
+    const linksOn = (platform: 'disney' | 'crunchyroll', titles: string[]): (readonly [number, string | null])[] => {
+      const episode = platform === 'disney' ? crunchyroll({ platform, seriesId: null, seriesSlug: null, url: 'https://www.disneyplus.com/play/x' }) : crunchyroll();
+      return walk(episode, (request) => (request.kind === 'search' ? [[first(titles), second]] : [[]])).collected.candidates.map((c) => [c.id, c.link]);
+    };
+
+    it('Disney+ (liens rattachés par le titre) : saison de la série', () => {
+      expect(linksOn('disney', ['Foo'])).toEqual([[1, 'relation'], [2, 'platform']]);
+    });
+
+    it('Disney+, autre titre que celui de la série : jamais une saison', () => {
+      expect(linksOn('disney', ['Bar'])).toEqual([[1, null], [2, 'platform']]);
+    });
+
+    it('Crunchyroll (liens par identifiant de série) : règle inchangée', () => {
+      expect(linksOn('crunchyroll', ['Foo'])).toEqual([[1, null], [2, 'id']]);
+    });
+  });
+
   it('numérotation absolue couverte par une fiche liée en cours de diffusion : aucune requête de plus (One Piece)', () => {
     const onePiece = { ...S1, episodes: null, status: 'RELEASING' };
     const { requests } = walk(crunchyroll({ seasonEpisodeNumber: 25, displayedEpisodeNumber: 1180 }), () => [[onePiece]]);

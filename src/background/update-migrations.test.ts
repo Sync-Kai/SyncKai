@@ -251,3 +251,26 @@ describe('runUpdateMigrations : alertes de suite (TERMS-02)', () => {
     expect(storedSettings()).toEqual({ airingAlerts: false });
   });
 });
+
+describe('runUpdateMigrations : saisons Disney+ décalées (Tokyo Revengers saison 1 envoyée sur la saison 2)', () => {
+  beforeEach(() => {
+    store = {
+      [STORAGE_KEYS.mediaMappings]: {
+        'disney:title:tokyo revengers:s1': { ...mapping(142853), learned: true },
+        'disney:title:tokyo revengers:s2': { ...mapping(142853), chosen: true },
+        'disney:title:undead unluck:s1': mapping(154116),
+        'netflix:81442520:s1': { ...mapping(120120), learned: true },
+      },
+    };
+  });
+
+  it('depuis la 2.5.0 : correspondances Disney+ apprises oubliées ; choix de l’utilisateur, origine inconnue et autres plateformes gardés', async () => {
+    await runUpdateMigrations('2.5.0');
+    expect(mappingKeys()).toEqual(['disney:title:tokyo revengers:s2', 'disney:title:undead unluck:s1', 'netflix:81442520:s1']);
+  });
+
+  it('depuis la 2.6.0 : rien n’est oublié', async () => {
+    await runUpdateMigrations('2.6.0');
+    expect(mappingKeys()).toHaveLength(4);
+  });
+});

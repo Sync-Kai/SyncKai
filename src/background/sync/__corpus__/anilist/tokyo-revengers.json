@@ -1,0 +1,312 @@
+{
+  "fetchedAt": "2026-12-25",
+  "searches": {
+    "Tokyo Revengers": [
+      120120,
+      163329,
+      178083,
+      142853,
+      132467,
+      214263
+    ]
+  },
+  "byIds": {},
+  "media": [
+    {
+      "id": 120120,
+      "idMal": 42249,
+      "format": "TV",
+      "episodes": 24,
+      "startDate": {
+        "year": 2021,
+        "month": 4,
+        "day": 11
+      },
+      "seasonYear": 2021,
+      "title": {
+        "romaji": "Tokyo Revengers",
+        "english": "Tokyo Revengers",
+        "native": "東京リベンジャーズ",
+        "userPreferred": "Tokyo Revengers"
+      },
+      "synonyms": [
+        "重生之道",
+        "โตเกียวรีเวนเจอร์ส",
+        "โตเกียว卍รีเวนเจอร์ส",
+        "东京复仇者",
+        "נוקמי טוקיו",
+        "Токийские мстители",
+        "Răzbunătorii din Tokio"
+      ],
+      "relations": {
+        "edges": [
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 142853,
+              "type": "ANIME",
+              "format": "TV"
+            }
+          }
+        ]
+      },
+      "externalLinks": [
+        {
+          "url": "https://www.crunchyroll.com/tokyo-revengers"
+        },
+        {
+          "url": "https://www.netflix.com/title/81442520"
+        }
+      ],
+      "signals": {
+        "duration": 24,
+        "countryOfOrigin": "JP",
+        "status": "FINISHED",
+        "seasonYear": 2021,
+        "endDate": {
+          "year": 2021,
+          "month": 9,
+          "day": 19
+        }
+      }
+    },
+    {
+      "id": 132467,
+      "idMal": 48735,
+      "format": "ONA",
+      "episodes": 24,
+      "startDate": {
+        "year": 2021,
+        "month": 4,
+        "day": 12
+      },
+      "seasonYear": 2021,
+      "title": {
+        "romaji": "Tokyo Revengers: Chibi Reve",
+        "english": null,
+        "native": "ちびりべ",
+        "userPreferred": "Tokyo Revengers: Chibi Reve"
+      },
+      "synonyms": [
+        "Tokyo Revengers Mini Anime",
+        "Chiberibe"
+      ],
+      "relations": {
+        "edges": []
+      },
+      "externalLinks": [],
+      "signals": {
+        "duration": 2,
+        "countryOfOrigin": "JP",
+        "status": "FINISHED",
+        "seasonYear": 2021,
+        "endDate": {
+          "year": 2021,
+          "month": 9,
+          "day": 20
+        }
+      }
+    },
+    {
+      "id": 142853,
+      "idMal": 50608,
+      "format": "TV",
+      "episodes": 13,
+      "startDate": {
+        "year": 2023,
+        "month": 1,
+        "day": 8
+      },
+      "seasonYear": 2023,
+      "title": {
+        "romaji": "Tokyo Revengers: Seiya Kessen-hen",
+        "english": "Tokyo Revengers Season 2",
+        "native": "東京リベンジャーズ 聖夜決戦編",
+        "userPreferred": "Tokyo Revengers: Seiya Kessen-hen"
+      },
+      "synonyms": [
+        "Tokyo Revengers: Christmas Showdown",
+        "Os Vingadores de Tóquio",
+        "Răzbunătorii din Tokio: Sezonul 2"
+      ],
+      "relations": {
+        "edges": [
+          {
+            "relationType": "PREQUEL",
+            "node": {
+              "id": 120120,
+              "type": "ANIME",
+              "format": "TV"
+            }
+          },
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 163329,
+              "type": "ANIME",
+              "format": "TV"
+            }
+          }
+        ]
+      },
+      "externalLinks": [
+        {
+          "url": "https://www.disneyplus.com/series/tokyo-revengers/4HFbN55sAh0i"
+        }
+      ],
+      "signals": {
+        "duration": 24,
+        "countryOfOrigin": "JP",
+        "status": "FINISHED",
+        "seasonYear": 2023,
+        "endDate": {
+          "year": 2023,
+          "month": 4,
+          "day": 2
+        }
+      }
+    },
+    {
+      "id": 163329,
+      "idMal": 54918,
+      "format": "TV",
+      "episodes": 13,
+      "startDate": {
+        "year": 2023,
+        "month": 10,
+        "day": 4
+      },
+      "seasonYear": 2023,
+      "title": {
+        "romaji": "Tokyo Revengers: Tenjiku-hen",
+        "english": "Tokyo Revengers Season 2 Part 2",
+        "native": "東京リベンジャーズ 天竺編",
+        "userPreferred": "Tokyo Revengers: Tenjiku-hen"
+      },
+      "synonyms": [
+        "Tokyo Revengers: Tenjiku Arc",
+        "Tokyo Revengers Season 3",
+        "Răzbunătorii din Tokio: Sezonul 2 Partea 2"
+      ],
+      "relations": {
+        "edges": [
+          {
+            "relationType": "PREQUEL",
+            "node": {
+              "id": 142853,
+              "type": "ANIME",
+              "format": "TV"
+            }
+          },
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 178083,
+              "type": "ANIME",
+              "format": "TV"
+            }
+          }
+        ]
+      },
+      "externalLinks": [
+        {
+          "url": "https://www.disneyplus.com/series/tokyo-revengers/4HFbN55sAh0i"
+        }
+      ],
+      "signals": {
+        "duration": 24,
+        "countryOfOrigin": "JP",
+        "status": "FINISHED",
+        "seasonYear": 2023,
+        "endDate": {
+          "year": 2023,
+          "month": 12,
+          "day": 27
+        }
+      }
+    },
+    {
+      "id": 178083,
+      "idMal": 59088,
+      "format": "TV",
+      "episodes": 13,
+      "startDate": {
+        "year": 2026,
+        "month": 10,
+        "day": 3
+      },
+      "seasonYear": 2026,
+      "title": {
+        "romaji": "Tokyo Revengers: Santen Sensou-hen",
+        "english": "Tokyo Revengers: War of the Three Titans Arc",
+        "native": "東京リベンジャーズ 三天戦争編",
+        "userPreferred": "Tokyo Revengers: Santen Sensou-hen"
+      },
+      "synonyms": [
+        "Tokyo Revengers (Sequel)",
+        "Tokyo Revengers: Wojna trzech tytanów"
+      ],
+      "relations": {
+        "edges": [
+          {
+            "relationType": "PREQUEL",
+            "node": {
+              "id": 163329,
+              "type": "ANIME",
+              "format": "TV"
+            }
+          }
+        ]
+      },
+      "externalLinks": [],
+      "signals": {
+        "duration": 24,
+        "countryOfOrigin": "JP",
+        "status": "RELEASING",
+        "seasonYear": 2026,
+        "endDate": {
+          "year": 2026,
+          "month": 12,
+          "day": 26
+        }
+      }
+    },
+    {
+      "id": 214263,
+      "idMal": 57751,
+      "format": "ONA",
+      "episodes": 1,
+      "startDate": {
+        "year": 2023,
+        "month": 1,
+        "day": 30
+      },
+      "seasonYear": null,
+      "title": {
+        "romaji": "Coffee Kousou",
+        "english": null,
+        "native": "珈琲抗争",
+        "userPreferred": "Coffee Kousou"
+      },
+      "synonyms": [
+        "東京リベンジャーズ×ダイドーブレンド コラボ記念",
+        "Tokyo Revengers x DyDo Blend Collab Kinen"
+      ],
+      "relations": {
+        "edges": []
+      },
+      "externalLinks": [],
+      "signals": {
+        "duration": 2,
+        "countryOfOrigin": "JP",
+        "status": "FINISHED",
+        "seasonYear": null,
+        "endDate": {
+          "year": 2023,
+          "month": 1,
+          "day": 30
+        }
+      }
+    }
+  ]
+}

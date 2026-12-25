@@ -12,7 +12,7 @@ import { alignPlatformSeasons, toSortableDate } from './matching/matching';
 import { isAbsoluteNumbering, isLinked, isOtherSeries, SERIES_FORMATS, type LinkKind, type MediaCandidate } from './matching/model';
 import type { PlatformMatchPolicy, PolicyQuery } from './matching/policies/policy';
 import { policyOf } from './matching/policies/registry';
-import { seasonSearchQuery } from './matching/season-titles';
+import { hasSeriesTitle, seasonSearchQuery } from './matching/season-titles';
 
 // Collecte des fiches candidates d'une série (audit 1-§4.3) : pipeline d'étapes pures sur un CandidateSet (classement des
 // liens, règlement entre fiches, propagation des relations, alignement des saisons de la plateforme), les requêtes au
@@ -139,13 +139,15 @@ const sortableStart = (media: AniListMedia): number | null => toSortableDate(med
  * - préquelle sortie APRÈS la fiche (ou suite sortie avant) : récit annexe daté autrement (MONSTERS, ONA 2024, « préquelle »
  *   de One Piece 1999), jamais la saison 2 ;
  * - fiche présente sur une autre plateforme prise en charge mais pas sur celle de la série (MONSTERS : Netflix seulement,
- *   page Crunchyroll de One Piece).
+ *   page Crunchyroll de One Piece). Plateforme aux liens rattachés par le titre (Disney+) : une fiche au titre de la série
+ *   reste une saison, le lien manque seulement sur AniList (Tokyo Revengers saison 1). Sans elle, toutes les saisons se
+ *   décalent d'un cran ; Disney+ garde les numéros d'origine quand la saison 1 manque dans un pays (saisons 2 et 3).
  */
-function isSeasonRelation(from: AniListMedia, relationType: string | null, to: AniListMedia, platform: StreamingPlatform): boolean {
+function isSeasonRelation(from: AniListMedia, relationType: string | null, to: AniListMedia, { platform, animeTitle }: SeriesQuery): boolean {
   const start = sortableStart(from);
   const other = sortableStart(to);
   if (start !== null && other !== null && ((relationType === 'PREQUEL' && other > start) || (relationType === 'SEQUEL' && other < start))) return false;
-  return !linksElsewhereOnly(to, platform);
+  return (policyOf(platform).titleBound && hasSeriesTitle(to.titles, animeTitle)) || !linksElsewhereOnly(to, platform);
 }
 
 /**
@@ -184,7 +186,7 @@ export function propagate(set: CandidateSet, { episode }: CollectContext): Propa
       if (rel.type !== 'ANIME' || !FRANCHISE_RELATIONS.has(rel.relationType ?? '')) continue;
       const related = set.media.get(rel.id);
       if (related) {
-        if (links.get(rel.id) === null && isSeasonRelation(media, rel.relationType, related, episode.platform)) {
+        if (links.get(rel.id) === null && isSeasonRelation(media, rel.relationType, related, episode)) {
           links.set(rel.id, 'relation');
           changed = true;
         }

@@ -1,11 +1,12 @@
 import { migrateLegacySeriesOffsets } from '../browser/storage/agenda-store';
 import { bindLegacyDataToSession } from '../browser/storage/account-data';
-import { deleteMediaMappingsByPrefix } from '../browser/storage/mappings';
+import { deleteMediaMappingsByPrefix, deleteMediaMappingsIfUnchanged, getMediaMappings } from '../browser/storage/mappings';
 import { encryptLegacyTokens } from '../browser/storage/tokens';
 import { updateSettings } from '../browser/storage/settings-store';
 import { createLogger } from '../browser/logger';
 import { isRecord } from '../shared/guards';
 import { SETTINGS_STORAGE_KEY } from '../shared/settings';
+import { mappingOrigin } from '../shared/sync.types';
 import { markOtherSeriesPurgePending, runPendingOtherSeriesPurge } from './sync/mapping-purge';
 
 const log = createLogger('background');
@@ -41,6 +42,12 @@ const OTHER_SERIES_MAPPINGS_FIXED_IN = '2.3.0';
  * en 2.4.2 garde une extension silencieuse (sequelAlerts coupé, l'alarme horaire est alors supprimée).
  */
 const SEQUEL_ALERTS_ADDED_IN = '2.5.0';
+
+/**
+ * Correspondances Disney+ apprises avant le correctif des saisons : saison 1 liée seulement à d'autres plateformes sur
+ * AniList, écartée, donc toutes les saisons décalées d'un cran (Tokyo Revengers saison 1 → fiche de la saison 2).
+ */
+const DISNEY_SEASONS_FIXED_IN = '2.6.0';
 
 /** Compare deux versions « x.y.z » ; négatif si a < b, NaN si l'une est illisible. */
 export function compareVersions(a: string, b: string): number {
@@ -84,8 +91,17 @@ export async function runUpdateMigrations(previousVersion: string | undefined): 
   }
   if (before(OTHER_SERIES_MAPPINGS_FIXED_IN)) await markOtherSeriesPurgePending();
   if (before(SEQUEL_ALERTS_ADDED_IN)) await keepSequelAlertsOffForQuietUsers();
+  if (before(DISNEY_SEASONS_FIXED_IN)) await forgetLearnedDisneyMappings(previousVersion);
   // Purge en attente, de cette mise à jour ou d'une précédente restée en échec (réseau) : jamais bloquante
   await runPendingOtherSeriesPurge();
+}
+
+/** Recalculées au prochain épisode ; choix de l'utilisateur et origine inconnue (peut-être un choix) gardés */
+async function forgetLearnedDisneyMappings(previousVersion: string): Promise<void> {
+  const learned = Object.entries(await getMediaMappings()).filter(([key, mapping]) => key.startsWith('disney:') && mappingOrigin(mapping) === 'learned');
+  if (learned.length === 0) return;
+  const removed = await deleteMediaMappingsIfUnchanged(Object.fromEntries(learned));
+  log.info(`Mise à jour depuis ${previousVersion} : ${removed} correspondance(s) Disney+ oubliée(s)`);
 }
 
 /** Lit les réglages bruts (le normaliseur remplit les défauts et masquerait l'absence de la clé `sequelAlerts`). */
