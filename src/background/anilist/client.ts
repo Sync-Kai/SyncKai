@@ -136,6 +136,8 @@ async function request<T>(
 
   if (!response.ok || errors.length > 0) {
     log.error('Erreur API AniList :', response.status, errors);
+    // 403 (hors token refusé) = API suspendue par AniList (docs AniList, « Considerations ») : passager, comme une coupure réseau (TRK-02)
+    if (response.status === 403) throw new ApiError('NETWORK', t('api.httpError', { service: 'AniList', status: 403 }), { httpStatus: 403 });
     throw new ApiError('API_ERROR', t('api.httpError', { service: 'AniList', status: response.status }), { httpStatus: response.status });
   }
 

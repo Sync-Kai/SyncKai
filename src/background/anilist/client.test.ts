@@ -12,6 +12,10 @@ vi.mock('../../browser/storage/session-end', () => ({ endSessionIfToken: mocks.e
 
 import { anilistPublicQuery, anilistQuery } from './client';
 import { aniListBudget, MAX_RETRY_WAIT_MS } from '../rate-limit';
+import { ApiError } from '../errors';
+import { isFatalError, transientKind } from '../jobs/runner';
+import { classifyOutcome } from '../sync/queue-policy';
+import type { SyncOutcome } from '../../shared/sync.types';
 
 const isAny = (data: unknown): data is { ok: boolean } => typeof data === 'object' && data !== null;
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
@@ -141,6 +145,25 @@ describe('client AniList : token refusé et erreurs GraphQL (TEST-03)', () => {
     await expect(anilistQuery('query { ok }', isAny)).rejects.toMatchObject({ code: 'TOKEN_INVALID' });
     expect(mocks.endSessionIfToken).toHaveBeenCalledWith('anilist', 'A');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('403 (API suspendue, documenté par AniList) : passager comme une coupure réseau, épisode mis en file, tâches en pause ; 404 reste définitif', async () => {
+    const answer = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', answer);
+    const failure = async (status: number, message: string): Promise<ApiError> => {
+      answer.mockResolvedValueOnce(json(status, { data: null, errors: [{ message, status }] }));
+      return anilistPublicQuery('query { ok }', isAny).then(
+        () => { throw new Error('réponse acceptée'); },
+        (error: unknown) => { if (error instanceof ApiError) return error; throw error; },
+      );
+    };
+    const outcome = (error: ApiError): SyncOutcome => ({ status: 'error', message: error.message, code: error.code, httpStatus: error.httpStatus ?? undefined });
+    const down = await failure(403, 'The AniList API has been temporarily disabled due to severe stability issues');
+    expect(classifyOutcome(outcome(down), null).kind).toBe('retry');
+    expect([transientKind(down), isFatalError(down)]).toEqual(['network', true]);
+    const missing = await failure(404, 'Not Found.');
+    expect(classifyOutcome(outcome(missing), null).kind).toBe('final');
+    expect(transientKind(missing)).toBeNull();
   });
 
   it('200 avec errors : API_ERROR, session intacte', async () => {
