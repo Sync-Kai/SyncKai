@@ -1,6 +1,6 @@
 import { joinSentences, t, tp } from '../../i18n';
 import { MAX_HISTORY_SEASONS } from '../../platforms/crunchyroll/history';
-import { NETFLIX_HISTORY_HOOK } from '../../protocol/netflix-history';
+import { isNetflixLoadFailure, NETFLIX_HISTORY_HOOK, type NetflixLoadFailure } from '../../protocol/netflix-history';
 import {
   groupNetflixRows,
   keepsShow,
@@ -15,7 +15,7 @@ import {
 } from '../../platforms/netflix/history';
 import { groupNetflixCsvTitles, MAX_NETFLIX_CSV_BYTES, netflixCsvFullSearches, netflixCsvSearches, netflixCsvShows, parseNetflixCsv } from '../../platforms/netflix/history-csv';
 import { netflixTabOp, type NetflixTabOp } from '../../platforms/netflix/tab-op';
-import { isNetflixShowMetadata, type NetflixShowMetadata } from '../../platforms/netflix/metadata';
+import { containsMovie, isNetflixShowMetadata, type NetflixShowMetadata } from '../../platforms/netflix/metadata';
 import { hasPlatformAccess, requestPlatformAccess } from '../../browser/platform-access';
 import { getSettings } from '../../browser/storage/settings-access';
 import { createLogger } from '../../browser/logger';
@@ -35,8 +35,8 @@ const log = createLogger('import-cr');
 const NETFLIX_SHOW_GAP_MS = 700;
 /** Réponse nulle après ce délai : pont du monde MAIN muet (onglet ouvert avant une mise à jour) → recharger l'onglet */
 const NETFLIX_SILENT_MS = 20_000;
-/** Nouvelles tentatives du filtre AniList (quota, réseau) avant d'abandonner */
-const NETFLIX_TITLES_RETRY_MS = [5_000, 15_000] as const;
+/** Nouvelles tentatives du filtre AniList et de la lecture d'une série (quota, réseau, serveur) avant d'abandonner */
+const NETFLIX_RETRY_MS = [5_000, 15_000] as const;
 /** Onglet Netflix fermé pendant la lecture des séries : rouvert en arrière-plan au plus ce nombre de fois par lecture */
 export const NETFLIX_REOPEN_MAX = 2;
 /** Chargement de l'onglet rouvert attendu au plus ce délai, vérifié à cet intervalle */
@@ -115,23 +115,33 @@ async function checkTitles(titles: string[], stopped: () => boolean, signal: Abo
     } catch (error: unknown) {
       log.warn('Filtre Netflix non transmis :', error instanceof Error ? error.message : String(error));
     }
-    const wait = NETFLIX_TITLES_RETRY_MS[attempt];
+    const wait = NETFLIX_RETRY_MS[attempt];
     if (wait === undefined) return { ok: false, message: failure };
     await sleep(wait, signal);
     if (stopped()) return null;
   }
 }
 
-/** Métadonnées (avec points de lecture) d'une série : ses vidéos essayées tour à tour ; 'absent' / 'silent' : recharger l'onglet */
-async function loadNetflixShow(tab: ReturnType<typeof netflixTab>, group: Pick<NetflixTitleGroup, 'movieIds'>): Promise<NetflixShowMetadata | null | 'absent' | 'silent'> {
-  for (const movieId of group.movieIds) {
+/**
+ * Métadonnées (avec points de lecture) d'une série : ses vidéos essayées tour à tour ; 'absent' / 'silent' : recharger l'onglet.
+ * Page d'historique (sans `viaLink`) : la série renvoyée doit contenir une des vidéos vues.
+ */
+async function loadNetflixShow(tab: ReturnType<typeof netflixTab>, { movieIds, viaLink }: Pick<ShowCandidate, 'movieIds' | 'viaLink'>): Promise<NetflixShowMetadata | NetflixLoadFailure | null | 'absent' | 'silent'> {
+  let failure: NetflixLoadFailure | null = null;
+  for (const movieId of movieIds) {
     const started = Date.now();
     const raw = await tab.show(movieId);
     if (raw === 'absent') return 'absent';
-    if (isNetflixShowMetadata(raw)) return raw;
+    if (isNetflixLoadFailure(raw)) {
+      // Erreur du serveur : peut-être cette seule vidéo, la suivante est essayée
+      if (raw !== 'server') return raw;
+      failure = raw;
+      continue;
+    }
+    if (isNetflixShowMetadata(raw) && (viaLink || movieIds.some((id) => containsMovie(raw, id)))) return raw;
     if (Date.now() - started >= NETFLIX_SILENT_MS) return 'silent';
   }
-  return null;
+  return failure;
 }
 
 /** Onglet encore ouvert ? (executeScript refusé : fermé, ou parti de netflix.com) */
@@ -205,6 +215,9 @@ async function readShows(
   let tab = netflixTab(tabId);
   let reopened = 0;
   let absentTries = 0;
+  /** Rang de la dernière série toujours en erreur du serveur (5xx) après ses nouvelles tentatives */
+  let unread: number | null = null;
+  const unreadable = (code: NetflixLoadFailure): ReadOutcome => ({ kind: 'failed', error: readErrorText(netflixSource, code === 'server' ? 'network' : code), reloadTabId: null });
   update({ phase: 'shows', done: 0, total: candidates.length });
   const shows = new Map<string, { show: NetflixShowMetadata; verdict: NetflixTitleVerdict }>();
   let ignored = read.ignored;
@@ -212,6 +225,7 @@ async function readShows(
     if (index > 0) await sleep(NETFLIX_SHOW_GAP_MS, ctx.signal);
     if (stopped()) return STOPPED;
     let show: Awaited<ReturnType<typeof loadNetflixShow>>;
+    let retries = 0;
     for (;;) {
       try {
         show = await loadNetflixShow(tab, candidate);
@@ -228,6 +242,13 @@ async function readShows(
         continue;
       }
       if (stopped()) return STOPPED;
+      // Coupure, limite de Netflix, erreur du serveur : la même série redemandée (session expirée : inutile)
+      const wait = isNetflixLoadFailure(show) && show !== 'logged-out' ? NETFLIX_RETRY_MS[retries++] : undefined;
+      if (wait !== undefined) {
+        await sleep(wait, ctx.signal);
+        if (stopped()) return STOPPED;
+        continue;
+      }
       if (show !== 'absent' || absentTries === 0) break;
       absentTries--;
       await sleep(NETFLIX_REOPEN_POLL_MS, ctx.signal);
@@ -235,9 +256,14 @@ async function readShows(
     }
     absentTries = 0;
     if (show === 'absent' || show === 'silent') return { kind: 'failed', error: t('crImport.read.error.noScript', sourceParams(netflixSource)), reloadTabId: tabId };
+    // Erreur du serveur propre à une série : comptée, la lecture continue ; deux de suite ou tout autre échec : fin de la lecture
+    if (isNetflixLoadFailure(show) && (show !== 'server' || unread === index - 1)) return unreadable(show);
     // Série lue liée sur AniList (ou au même titre) ; deux titres de l'historique peuvent mener à la même série
     // Fichier : la série renvoyée pour un lien AniList est gardée même sous un autre identifiant (relevé : Ranma ½ 81301833 → 81171925), liée comme telle
-    if (show && candidate.viaLink) shows.set(show.showId, { show, verdict: { ...candidate.verdict, showIds: [...candidate.verdict.showIds, show.showId] } });
+    if (show === 'server') {
+      unread = index;
+      ignored++;
+    } else if (show && candidate.viaLink) shows.set(show.showId, { show, verdict: { ...candidate.verdict, showIds: [...candidate.verdict.showIds, show.showId] } });
     else if (show && keepsShow(candidate.verdict, show)) shows.set(show.showId, { show, verdict: candidate.verdict });
     else if (read.countMissing) ignored++;
     update({ done: index + 1 });
@@ -254,6 +280,7 @@ async function readShows(
   });
   // Chiffres seulement : jamais de titre de l'historique dans le journal
   log.info(`Historique Netflix : ${read.items} lignes, ${read.titles} titres, ${shows.size} séries gardées, ${seasons.length} saisons vues`);
+  if (seasons.length === 0 && unread !== null) return unreadable('server');
   if (seasons.length === 0) return { kind: 'failed', error: null, reloadTabId: null, notice: joinSentences([tp('crImport.netflix.noAnime', read.titles), read.notice ?? '']) };
   const stats = { items: read.items, pages: read.pages, partial: read.partial || seasons.length > MAX_HISTORY_SEASONS, ignored, ...(read.moreUnrecognized ? { moreUnrecognized: true } : {}) };
   return { kind: 'done', history: { seasons: seasons.slice(0, MAX_HISTORY_SEASONS), stats }, ...(read.notice ? { notice: read.notice } : {}) };

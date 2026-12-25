@@ -6,6 +6,8 @@
 // l'épisode suivant de la lecture automatique est servi sans nouvelle requête).
 // Page de série (/title/{id}, fenêtre de détail ?jbv={id}) : même requête avec l'identifiant de la série (`loadShow`),
 // réponse acceptée seulement si elle décrit cette série ; même cache et même requête en vol.
+import { containsMovie } from '../../platforms/netflix/metadata';
+import type { NetflixLoadFailure } from '../../protocol/netflix-history';
 import { keep } from '../../shared/lru';
 import { createBridgeConnection, untilAborted, type ChannelEndpoints } from '../bridge/client-kit';
 import {
@@ -42,36 +44,31 @@ export interface NetflixBridgeClient {
   /** Lecture synchrone du cache pour une page de série, sans requête */
   peekShow(showId: string): NetflixShowMetadata | null;
   /**
-   * Import de l'historique : série (ou film) contenant cette vidéo AVEC les points de lecture du profil (`bookmark`).
-   * Jamais mise en cache ni partagée avec la synchro en direct ; null si indisponible ou annulé.
+   * Import de l'historique : série (ou film) renvoyée pour cet identifiant AVEC les points de lecture du profil (`bookmark`).
+   * Jamais mise en cache ni partagée avec la synchro en direct ; cause de l'échec, ou null si inconnue de Netflix, pont muet
+   * ou annulé.
    */
-  loadHistory(movieId: string, signal: AbortSignal): Promise<NetflixShowMetadata | null>;
+  loadHistory(movieId: string, signal: AbortSignal): Promise<NetflixShowMetadata | NetflixLoadFailure | null>;
 }
 
 const DEFAULTS = { timeoutMs: NETFLIX_ATTEMPT_TIMEOUT_MS, retries: 2, retryDelayMs: 500, cacheSize: 5 } as const;
 
-/** Échec d'une tentative : `retry` si une nouvelle tentative a un sens (délai, réseau, erreur serveur) */
-type Attempt = { ok: true; data: NetflixShowMetadata } | { ok: false; retry: boolean };
-
-/** Vrai si la série (ou le film) contient la vidéo demandée */
-export function containsMovie(show: NetflixShowMetadata, movieId: string): boolean {
-  if (show.type === 'movie') return show.showId === movieId;
-  return show.seasons.some((season) => season.episodes.some((episode) => episode.id === movieId));
-}
+/** Échec d'une tentative : `retry` si une nouvelle tentative a un sens (délai, réseau, erreur serveur) ; `cause` : import seulement */
+type Attempt = { ok: true; data: NetflixShowMetadata } | { ok: false; retry: boolean; cause: NetflixLoadFailure | null };
 
 /**
- * Réponse attendue : la série contenant la vidéo (lecture), la série elle-même (page de série), ou l'une ou l'autre
- * (import : identifiant d'épisode lu sur la page d'historique, ou de série lié sur AniList pour le fichier)
+ * Réponse attendue : la série contenant la vidéo (lecture), la série elle-même (page de série), ou toute série (import : un
+ * lien AniList d'une autre région renvoie la série du profil sous un autre identifiant ; la page d'import fait son contrôle)
  */
 type Wanted = 'movie' | 'show' | 'history';
 
 const accepts = (show: NetflixShowMetadata, id: string, wanted: Wanted): boolean =>
-  wanted === 'show' ? show.showId === id : containsMovie(show, id) || (wanted === 'history' && show.showId === id);
+  wanted === 'history' || (wanted === 'show' ? show.showId === id : containsMovie(show, id));
 
-function retryable(response: Extract<NetflixBridgeResponse, { ok: false }>): boolean {
-  if (response.error === 'network') return true;
-  if (response.error === 'http') return response.status === undefined || response.status === 429 || response.status >= 500;
-  return false; // Forme inattendue : une nouvelle tentative donnerait la même réponse
+function causeOf({ error, status = 500 }: Extract<NetflixBridgeResponse, { ok: false }>): NetflixLoadFailure | null {
+  if (error !== 'http') return error === 'network' ? error : null; // Forme inattendue : une nouvelle tentative donnerait la même réponse
+  if (status === 401 || status === 403) return 'logged-out';
+  return status === 429 ? 'blocked' : status >= 500 ? 'server' : null;
 }
 
 export function createNetflixBridgeClient(options: NetflixBridgeClientOptions): NetflixBridgeClient {
@@ -141,21 +138,25 @@ export function createNetflixBridgeClient(options: NetflixBridgeClientOptions): 
         pending.delete(id);
         resolve(result);
       };
-      const timer = setTimeout(() => finish({ ok: false, retry: true }), timeoutMs);
+      const timer = setTimeout(() => finish({ ok: false, retry: true, cause: null }), timeoutMs);
       pending.set(id, (response) => {
-        if (!response.ok) return finish({ ok: false, retry: retryable(response) });
+        if (!response.ok) {
+          const cause = causeOf(response);
+          return finish({ ok: false, retry: cause !== null && cause !== 'logged-out', cause });
+        }
         // Réponse décrivant une autre série ou un autre film (bande-annonce, /watch/{id de série}…) : rejetée
-        finish(accepts(response.data, movieId, wanted) ? { ok: true, data: response.data } : { ok: false, retry: false });
+        finish(accepts(response.data, movieId, wanted) ? { ok: true, data: response.data } : { ok: false, retry: false, cause: null });
       });
       void connect().then((channel) => {
         if (settled) return;
-        if (!channel) return finish({ ok: false, retry: true });
+        if (!channel) return finish({ ok: false, retry: true, cause: null });
         channel.postMessage(encodeNetflixRequest({ v: NETFLIX_BRIDGE_VERSION, id, movieId, ...(bookmarks ? { bookmarks: true } : {}) }));
       });
     });
   }
 
-  async function fetchShow(movieId: string, wanted: Wanted, bookmarks = false): Promise<NetflixShowMetadata | null> {
+  async function fetchShow(movieId: string, wanted: Wanted, bookmarks = false): Promise<NetflixShowMetadata | NetflixLoadFailure | null> {
+    let cause: NetflixLoadFailure | null = null;
     for (let index = 0; index <= retries; index++) {
       if (index > 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs * index));
       const result = await attempt(movieId, wanted, bookmarks);
@@ -164,9 +165,10 @@ export function createNetflixBridgeClient(options: NetflixBridgeClientOptions): 
         if (!bookmarks) remember(movieId, result.data);
         return result.data;
       }
-      if (!result.retry) return null;
+      if (!result.retry) return result.cause;
+      cause = result.cause ?? cause;
     }
-    return null;
+    return cause;
   }
 
   function request(id: string, wanted: Wanted, signal: AbortSignal): Promise<NetflixShowMetadata | null> {
@@ -176,7 +178,9 @@ export function createNetflixBridgeClient(options: NetflixBridgeClientOptions): 
     const key = `${wanted}:${id}`;
     let pendingShow = inFlight.get(key);
     if (!pendingShow) {
-      pendingShow = fetchShow(id, wanted).finally(() => inFlight.delete(key));
+      pendingShow = fetchShow(id, wanted)
+        .then((show) => (typeof show === 'string' ? null : show))
+        .finally(() => inFlight.delete(key));
       inFlight.set(key, pendingShow);
     }
     return untilAborted(pendingShow, signal);

@@ -146,12 +146,37 @@ describe('createNetflixBridgeClient', () => {
     expect(await client.loadHistory('../1', signal())).toBeNull();
   });
 
-  it('import depuis le fichier : identifiant de la SÉRIE demandé (lien AniList), la série elle-même acceptée ; une autre série refusée (relevé du 2026-12-08 : 38 séries lues, toutes null)', async () => {
+  it('import depuis le fichier : identifiant de la SÉRIE demandé (lien AniList), toute série renvoyée acceptée (relevé du 2026-12-08 : 81301833 → 81171925) ; la page d’import garde son contrôle (import-read.test.ts)', async () => {
     const { requests, ...page } = setup(() => ({ ok: true, data: SHOW }));
     const client = createNetflixBridgeClient({ ...page, newId });
     expect(await client.loadHistory(SHOW.showId, signal())).toEqual(SHOW);
-    expect(requests).toHaveLength(1);
-    expect(await client.loadHistory('81171925', signal())).toBeNull();
+    expect(await client.loadHistory('81171925', signal())).toEqual(SHOW);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('import de l’historique : cause de l’échec rendue (jamais confondue avec une série inconnue) ; la synchro en direct reçoit toujours null', async () => {
+    const cases = [
+      [{ ok: false, error: 'http', status: 401 }, 'logged-out', 1],
+      [{ ok: false, error: 'http', status: 403 }, 'logged-out', 1],
+      [{ ok: false, error: 'http', status: 429 }, 'blocked', 3],
+      [{ ok: false, error: 'http', status: 503 }, 'server', 3],
+      [{ ok: false, error: 'network' }, 'network', 3],
+      [{ ok: false, error: 'http', status: 404 }, null, 1],
+      [{ ok: false, error: 'shape' }, null, 1],
+      // Pont muet : « recharge l'onglet » (durée relue par la page d'import), pas une erreur réseau
+      [null, null, 3],
+    ] as const;
+    for (const [body, cause, attempts] of cases) {
+      const { requests, ...page } = setup(() => body);
+      const client = createNetflixBridgeClient({ ...page, newId });
+      const history = client.loadHistory('81402901', signal());
+      await advance(60_000);
+      expect(await history, JSON.stringify(body)).toBe(cause);
+      expect(requests, JSON.stringify(body)).toHaveLength(attempts);
+      const live = [client.load('81402901', signal()), client.loadShow('81402901', signal())];
+      await advance(60_000);
+      expect(await Promise.all(live), JSON.stringify(body)).toEqual([null, null]);
+    }
   });
 
   it('le délai d’une tentative dépasse celui du fetch côté MAIN', () => {

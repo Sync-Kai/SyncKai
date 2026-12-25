@@ -128,6 +128,12 @@ export function isNetflixShowMetadata(value: unknown): value is NetflixShowMetad
   return seasons.reduce((total, season) => total + season.episodes.length, 0) <= NETFLIX_MAX_EPISODES;
 }
 
+/** Vrai si la série (ou le film) contient la vidéo demandée */
+export function containsMovie(show: NetflixShowMetadata, movieId: string): boolean {
+  if (show.type === 'movie') return show.showId === movieId;
+  return show.seasons.some((season) => season.episodes.some((episode) => episode.id === movieId));
+}
+
 // ─── Numérotation (synchro en direct et import) ───────────────────────────
 
 /** Saison réduite à ce dont la numérotation a besoin */
