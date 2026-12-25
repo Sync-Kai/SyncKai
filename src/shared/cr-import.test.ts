@@ -114,6 +114,21 @@ describe('aperçu', () => {
     ]);
   });
 
+  it('IMP-06 : abandonnée ou en pause sur un service que l’import ferait avancer : non cochée ; à jour sur ce service : cochée', () => {
+    const selection = (anilist: CrListState, mal: CrListState): string[] =>
+      defaultSelection(buildCrImportPlan(input({ resolutions: { '0': certain('k', 100, 6) }, lists: { anilist: new Map([[100, anilist]]), mal: new Map([[200, mal]]) } }), 0));
+    const watching: CrListState = { status: 'CURRENT', progress: 5 };
+    for (const status of ['DROPPED', 'PAUSED'] as const) {
+      expect(selection({ status, progress: 5 }, { status, progress: 5 }), status).toEqual([]);
+      // Un seul des deux services : l'écrire y remettrait la série « En cours »
+      expect(selection({ status, progress: 5 }, watching), status).toEqual([]);
+      expect(selection(watching, { status, progress: 5 }), status).toEqual([]);
+      // Déjà au même épisode : ce service n'est pas écrit
+      expect(selection({ status, progress: 6 }, watching), status).toEqual(['m:100']);
+    }
+    expect(selection({ status: 'PLANNING', progress: 0 }, watching)).toEqual(['m:100']);
+  });
+
   it('déjà à jour partout : non coché', () => {
     const plan = buildCrImportPlan(
       input({ lists: { anilist: new Map([[21, { status: 'CURRENT', progress: 1180 }]]), mal: new Map([[21, { status: 'COMPLETED', progress: 1000 }]]) } }),

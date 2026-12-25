@@ -3,6 +3,7 @@
 import type { Browser, Page } from 'puppeteer';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { tl, type MessageKey, type MessageParams } from '../../src/i18n';
+import { CR_IMPORT_KEYS, type CrImportPlan } from '../../src/shared/cr-import';
 import { launchBrowser, startHarnessServer, type HarnessServer } from '../screenshots/harness';
 import type { E2EState } from './protocol';
 
@@ -117,6 +118,28 @@ describe('page d’import Crunchyroll (bout en bout)', () => {
     expect(await page.$eval('[data-review-section]', (el) => el.textContent ?? '')).toContain('Mystery');
     // Une ligne décochée : la légende du bouton le dit
     expect(await page.$eval('main', (el) => el.textContent ?? '')).toContain(fr('crImport.preview.hint.unchecked'));
+  });
+
+  it('IMP-06 : série en pause sur une des listes : statut affiché et case vide ; « Tout cocher » la prend', async () => {
+    const page = await openPage();
+    await page.locator(sel('cr-read')).click();
+    await page.waitForSelector(sel('cr-apply'));
+    const checked = (id: number): Promise<boolean> => page.$eval(sel(`cr-item-${id}`), (el) => el instanceof HTMLInputElement && el.checked);
+    // Même aperçu, reconstruit avec Black Butler en pause sur AniList
+    await page.evaluate(async (key) => {
+      const plan = structuredClone((await chrome.storage.local.get<Record<string, CrImportPlan>>(key))[key]);
+      const current = plan?.items[0]?.services[0]?.current;
+      if (!plan || !current) throw new Error('Aperçu absent');
+      current.status = 'PAUSED';
+      plan.builtAt++;
+      await chrome.storage.local.set({ [key]: plan });
+    }, CR_IMPORT_KEYS.plan);
+    await page.waitForFunction((text) => document.querySelector('[data-item="100"]')?.textContent?.includes(text), {}, `${fr('page.status.PAUSED')} · 7 → 9`);
+    expect([await checked(100), await checked(300)]).toEqual([false, true]);
+    expect(await page.$eval('main', (el) => el.textContent ?? '')).toContain(fr('crImport.preview.hint.unchecked'));
+    await page.locator(sel('cr-toggle-all')).click();
+    await page.waitForFunction((label) => document.querySelector('[data-focus="cr-apply"]')?.textContent?.trim() === label, {}, tl('fr', 'crImport.preview.apply_other', { count: 2 }));
+    expect(await checked(100)).toBe(true);
   });
 
   it('résumé de l’aperçu : cases des compteurs', async () => {

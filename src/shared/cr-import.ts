@@ -207,7 +207,8 @@ export type CrImportDecision = { action: 'update'; progress: number; status: CrW
  * - au-delà du nombre d'épisodes de la fiche (découpage différent) : rien ;
  * - série terminée ou en revisionnage : jamais touchée (l'historique ne dit pas si c'est un revisionnage) ;
  * - jamais de recul ni de réécriture identique ;
- * - sinon Terminé au dernier épisode, En cours avant (une série En pause / Abandonnée reprend comme en direct).
+ * - sinon Terminé au dernier épisode, En cours avant (une série En pause / Abandonnée reprend comme en direct, mais n'est pas
+ *   cochée d'avance dans l'aperçu : defaultSelection).
  */
 export function decideImport(entry: CrListState | null, progress: number, totalEpisodes: number | null): CrImportDecision {
   // Gardes propres à l'import, puis la règle commune à la synchro en direct (shared/list-update.ts)
@@ -426,7 +427,7 @@ export function buildCrImportPlan(input: PlanInput, now: number): CrImportPlan {
   };
 }
 
-/** Élément qui modifierait au moins une liste (coché par défaut dans l'aperçu) */
+/** Élément qui modifierait au moins une liste */
 export const hasUpdate = (item: CrPlanItem): boolean => item.services.some((s) => s.action === 'update');
 
 /** Résultats d'éléments appliqués (identifiant → résultat), inscrits dans le plan en une fois ; `written` retiré */
@@ -562,9 +563,18 @@ export const isCrImportReviewsPayload = (p: unknown): p is CrImportReviewsPayloa
 
 // ─── Aperçu : sélection et compteurs ──────────────────────────────────────
 
-/** Éléments cochés par défaut : au moins une liste avance, pas encore appliqués avec succès */
+/** Série abandonnée ou en pause que l'import remettrait « En cours » (ou « Terminé ») sur ce service ; null : aucune des deux, ou rien à écrire */
+export function shelvedStatus(plan: CrServicePlan): 'DROPPED' | 'PAUSED' | null {
+  const status = plan.action === 'update' ? plan.current?.status : undefined;
+  return status === 'DROPPED' || status === 'PAUSED' ? status : null;
+}
+
+/**
+ * Éléments cochés par défaut : au moins une liste avance, pas encore appliqués avec succès. Abandonnée ou en pause sur un des
+ * services à écrire : au choix de l'utilisateur (IMP-06), un vieil historique ne dit pas que la série a été reprise.
+ */
 export function defaultSelection(plan: CrImportPlan): string[] {
-  return plan.items.filter((item) => hasUpdate(item) && item.result?.outcome !== 'updated').map((item) => item.id);
+  return plan.items.filter((item) => hasUpdate(item) && item.result?.outcome !== 'updated' && !item.services.some(shelvedStatus)).map((item) => item.id);
 }
 
 export interface PlanCounts {

@@ -1,6 +1,6 @@
 import { t, tp, type MessageKey, type PluralKey } from '../i18n';
 import type { HistoryStats } from '../platforms/crunchyroll/history';
-import { hasUpdate, MAX_REVIEW_KEYS, planCounts, type CrImportJob, type CrImportReviewsPayload, type CrImportPlan, type CrPlanItem, type CrReviewItem, type CrServicePlan } from '../shared/cr-import';
+import { hasUpdate, MAX_REVIEW_KEYS, planCounts, shelvedStatus, type CrImportJob, type CrImportReviewsPayload, type CrImportPlan, type CrPlanItem, type CrReviewItem, type CrServicePlan } from '../shared/cr-import';
 import type { CandidateSummary } from '../shared/review.types';
 
 // Étapes 4 et 5 de l'import (maquettes ImportApercu, ImportApercuVariantes, ImportApplication, ImportTermine) : règles
@@ -50,11 +50,12 @@ const SKIP_KEYS: Readonly<Record<Extract<CrServicePlan, { action: 'skip' }>['rea
   'no-equivalent': 'crImport.skipReason.no-equivalent',
 };
 
-/** Pastille d'un service : « 3 → 6 », « ajout → 12 (terminé) » ou la raison de ne rien écrire (« déjà à jour ») */
+/** Pastille d'un service : « 3 → 6 », « ajout → 12 (terminé) », « En pause · 3 → 6 » ou la raison de ne rien écrire (« déjà à jour ») */
 export function serviceChipText(plan: CrServicePlan): string {
   if (plan.action === 'skip') return t(SKIP_KEYS[plan.reason]);
   const from = plan.current ? String(plan.current.progress) : t('crImport.preview.add');
-  return `${from} → ${plan.progress}${plan.status === 'COMPLETED' ? ` ${t('crImport.preview.completed')}` : ''}`;
+  const shelved = shelvedStatus(plan);
+  return `${shelved ? `${t(`page.status.${shelved}`)} · ` : ''}${from} → ${plan.progress}${plan.status === 'COMPLETED' ? ` ${t('crImport.preview.completed')}` : ''}`;
 }
 
 /** Ligne cochable : la série avance sur au moins un service et n'a pas encore été écrite */

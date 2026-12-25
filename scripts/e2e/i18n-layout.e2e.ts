@@ -662,7 +662,10 @@ async function importScreens(ctx: LocaleContext): Promise<void> {
     ctx.step = 'import/preview';
     await click(page, 'cr-read');
     await page.waitForSelector(sel('cr-apply'));
-    await storageSet(page, { [CR_IMPORT_KEYS.plan]: importPlan(ctx.locale, Date.now()) });
+    const plan = importPlan(ctx.locale, Date.now());
+    // Séries en pause ou abandonnées : pastilles les plus longues (statut, progression, « (terminé) »)
+    for (const item of plan.items) for (const { action, current, service } of item.services) if (action === 'update' && current) current.status = service === 'mal' ? 'DROPPED' : 'PAUSED';
+    await storageSet(page, { [CR_IMPORT_KEYS.plan]: plan });
     await page.waitForSelector(sel('cr-item-163146'));
     // « Déjà à jour » déplié : ses lignes sont relevées aussi
     await click(page, 'cr-uptodate-toggle');

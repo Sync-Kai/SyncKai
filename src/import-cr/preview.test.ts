@@ -94,6 +94,9 @@ describe('aperçu : résumé', () => {
 describe('aperçu : lignes', () => {
   it('pastille d’un service : progression, ajout, terminé, ou raison de ne rien écrire', () => {
     expect(serviceChipText({ service: 'anilist', current: { status: 'CURRENT', progress: 3 }, action: 'update', progress: 6, status: 'CURRENT' })).toBe('3 → 6');
+    // IMP-06 : l'import remettrait la série « En cours » (ou « Terminé ») : son statut est affiché
+    expect(serviceChipText({ service: 'anilist', current: { status: 'DROPPED', progress: 5 }, action: 'update', progress: 6, status: 'CURRENT' })).toBe(`${t('page.status.DROPPED')} · 5 → 6`);
+    expect(serviceChipText({ service: 'mal', current: { status: 'PAUSED', progress: 5 }, action: 'update', progress: 12, status: 'COMPLETED' })).toBe(`${t('page.status.PAUSED')} · 5 → 12 ${t('crImport.preview.completed')}`);
     expect(serviceChipText({ service: 'mal', current: null, action: 'update', progress: 12, status: 'COMPLETED' })).toBe(`${t('crImport.preview.add')} → 12 ${t('crImport.preview.completed')}`);
     expect(serviceChipText({ service: 'mal', current: null, action: 'skip', reason: 'repeating' })).toBe(t('crImport.skipReason.repeating'));
   });
