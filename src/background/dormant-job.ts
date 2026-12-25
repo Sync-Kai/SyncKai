@@ -73,26 +73,48 @@ function leftShown(result: ServiceResult | undefined, seen: number): boolean {
   return outcome?.status === 'updated' || (outcome?.status === 'up-to-date' && outcome.progress <= seen) || (outcome?.status === 'skipped' && outcome.code === 'not-in-list');
 }
 
+/** Services visés de la série que cette tâche a déjà écrits (essai précédent, service worker arrêté entre deux écritures) */
+function alreadyWritten(job: DormantJob, { entry, services }: DormantJobItem): TrackerId[] {
+  const key = entryKey(entry);
+  const written = job.written.find((write) => entryKey(write.entry) === key)?.services ?? [];
+  return written.filter((service) => services?.includes(service) ?? true);
+}
+
+const writtenIn = (results: readonly ServiceResult[]): TrackerId[] => results.filter((r) => r.outcome.status === 'updated').map((r) => r.service);
+
+/** Jeu d'annulation écrit aussitôt : ni une nouvelle tentative de la série, ni un arrêt du service worker ne le perd */
+async function saveWrites({ entry }: DormantJobItem, services: TrackerId[], left: boolean): Promise<void> {
+  if (services.length === 0 && !left) return;
+  const key = entryKey(entry);
+  await store.update((j) => j && { ...j, written: services.length > 0 ? mergeWrites(j.written, [{ entry, services }]) : j.written, left: left && !j.left.includes(key) ? [...j.left, key] : j.left });
+}
+
 /**
- * Pause, abandon : le service affiché d'abord (garde de progression), les autres seulement s'il l'a écrite ; « Annuler » :
- * services écrits. `left` : la série a quitté « en cours » sur la liste affichée
+ * Pause, abandon : le service affiché d'abord (garde de progression), les autres seulement s'il l'a écrite, maintenant ou
+ * lors d'un essai précédent (`done` : jamais réécrits, ils répondraient « déjà à jour » et arrêteraient la série là,
+ * SYNC-01) ; « Annuler » : services écrits.
  */
-async function writeItem(job: DormantJob, item: DormantJobItem): Promise<{ results: ServiceResult[]; left: boolean }> {
+async function writeItem(job: DormantJob, item: DormantJobItem, done: readonly TrackerId[]): Promise<ServiceResult[]> {
   const { entry } = item;
   const base = { mediaId: entry.mediaId, malId: entry.malId, coverUrl: null, status: job.kind, onlyFrom: job.onlyFrom };
   if (job.kind === 'CURRENT') {
     const services = item.services ?? [...TRACKER_IDS];
-    return { results: resultsOf(await setListStatus({ ...base, services }, { epochs: job.epochs }), services), left: false };
+    const results = resultsOf(await setListStatus({ ...base, services }, { epochs: job.epochs }), services);
+    await saveWrites(item, writtenIn(results), false);
+    return results;
   }
-  const shown = item.services ? item.services.filter((s) => s === job.service) : [job.service];
-  const others = (item.services ?? [...TRACKER_IDS]).filter((s) => s !== job.service);
+  const wanted = (item.services ?? TRACKER_IDS).filter((s) => !done.includes(s));
+  const shown = wanted.filter((s) => s === job.service);
+  const others = wanted.filter((s) => s !== job.service);
   const first = shown.length > 0 ? resultsOf(await setListStatus({ ...base, services: shown }, { epochs: job.epochs, maxProgress: entry.progress }), shown) : [];
   const shownResult = first.find((r) => r.service === job.service);
-  // Série encore en sommeil sur la liste affichée (écrite là), ou « Réessayer » qui ne vise pas ce service
+  await saveWrites(item, writtenIn(first), leftShown(shownResult, entry.progress));
+  // Série encore en sommeil sur la liste affichée (écrite là), ou service déjà écrit ou non visé (« Réessayer »)
   const proceed = shown.length === 0 || shownResult?.outcome.status === 'updated';
-  const left = leftShown(shownResult, entry.progress);
-  if (!proceed || others.length === 0) return { results: first, left };
-  return { results: [...first, ...resultsOf(await setListStatus({ ...base, services: others }, { epochs: job.epochs }), others)], left };
+  if (!proceed || others.length === 0) return first;
+  const rest = resultsOf(await setListStatus({ ...base, services: others }, { epochs: job.epochs }), others);
+  await saveWrites(item, writtenIn(rest), false);
+  return [...first, ...rest];
 }
 
 /** Traite UNE série. Ne lève jamais (setListStatus non plus) */
@@ -106,13 +128,9 @@ async function processItem(job: DormantJob, item: DormantJobItem, isLastAttempt:
     const message = t('sync.sessionClosed');
     return { kind: 'event', event: { type: 'stop', message, at: at() }, stop: message };
   }
-  const { results, left } = await writeItem(job, item);
-  const written = results.filter((r) => r.outcome.status === 'updated').map((r) => r.service);
-  const key = entryKey(item.entry);
-  // Jeu d'annulation écrit aussitôt : une nouvelle tentative de la série ne le perd pas
-  if (written.length > 0 || left) {
-    await store.update((j) => j && { ...j, written: written.length > 0 ? mergeWrites(j.written, [{ entry: item.entry, services: written }]) : j.written, left: left && !j.left.includes(key) ? [...j.left, key] : j.left });
-  }
+  const before = job.kind === 'CURRENT' ? [] : alreadyWritten(job, item);
+  const results = await writeItem(job, item, before);
+  const written = [...before, ...writtenIn(results)];
   const errors = results.filter((r) => r.outcome.status === 'error');
   const detail = errors.map((r) => (r.outcome.status === 'error' ? t('common.serviceMessage', { service: TRACKER_LABELS[r.service], message: r.outcome.message }) : '')).join(' · ');
   const transient = transientOf(results);

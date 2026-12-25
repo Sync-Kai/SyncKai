@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../i18n';
 import { DORMANT_JOB_ALARM, DORMANT_JOB_ITEMS_KEY, DORMANT_JOB_KEY, isDormantJob, startDormantJob, type DormantJob, type DormantJobItem } from '../shared/dormant-job';
 import type { SessionEpochs } from '../shared/session-epochs';
@@ -47,6 +47,7 @@ vi.mock('../browser/storage/sessions', () => ({
 
 const fake = installFakeChrome();
 const { dormantPace, resumeDormantJob, retryDormantJob: retryJob, startDormantBulk, undoDormantJob: undoJob } = await import('./dormant-job');
+const { RETRY_DELAYS_MS } = await import('./jobs/runner');
 
 /** « Annuler » / « Réessayer » du bilan stocké (le popup envoie son `startedAt`) */
 const undoDormantJob = async (): Promise<Awaited<ReturnType<typeof undoJob>>> => undoJob({ startedAt: (await storedJob())?.startedAt ?? 0 });
@@ -100,6 +101,79 @@ beforeEach(() => {
   sw.answer = null;
   sw.after = null;
   dormantPace.ms = 0;
+});
+
+/** Deux listes qui retiennent leur statut et respectent `onlyFrom` (comme controls.ts) ; `malDown` : MyAnimeList injoignable */
+function statefulLists(malDown: () => boolean): Record<TrackerId, string> {
+  const lists: Record<TrackerId, string> = { anilist: 'CURRENT', mal: 'CURRENT' };
+  sw.answer = ({ payload }) => ({
+    status: 'synced',
+    mediaTitle: 'A',
+    results: (payload.services ?? []).map((service) => {
+      if (service === 'mal' && malDown()) return { service, outcome: { status: 'error', message: 'MAL injoignable', code: 'NETWORK' } };
+      if (payload.onlyFrom !== undefined && lists[service] !== payload.onlyFrom) return { service, outcome: { status: 'up-to-date', progress: 7 } };
+      lists[service] = payload.status;
+      return { service, outcome: { status: 'updated', progress: 7, completed: false } };
+    }),
+  });
+  return lists;
+}
+
+describe('SYNC-01 : le service affiché est écrit, l’autre échoue un moment', () => {
+  const delays = RETRY_DELAYS_MS.network;
+  beforeEach(() => {
+    RETRY_DELAYS_MS.network = [0, 0];
+  });
+  afterEach(() => {
+    RETRY_DELAYS_MS.network = delays;
+  });
+
+  it('MyAnimeList injoignable une fois : la nouvelle tentative l’écrit, sans redemander AniList ; série comptée écrite', async () => {
+    let failures = 1;
+    const lists = statefulLists(() => failures-- > 0);
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 1) });
+    const job = await finished();
+    expect(lists).toEqual({ anilist: 'PAUSED', mal: 'PAUSED' });
+    expect(writes().map((w) => w.services)).toEqual([['anilist'], ['mal'], ['mal']]);
+    expect(job).toMatchObject({ status: 'done', updated: 1, skipped: 0, failed: 0, toRetry: [], left: ['101:102'] });
+    expect(job.written.map((w) => w.services)).toEqual([['anilist', 'mal']]);
+  });
+
+  it('MyAnimeList injoignable jusqu’au bout : échec signalé, « Réessayer » ne vise que lui et l’écrit', async () => {
+    let down = true;
+    const lists = statefulLists(() => down);
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 1) });
+    const job = await finished();
+    expect(job).toMatchObject({ toRetry: [{ entry: { title: 'A' }, services: ['mal'] }], messages: [expect.stringContaining('MAL injoignable') as unknown] });
+    down = false;
+    await retryDormantJob();
+    const retried = await finished();
+    expect(lists).toEqual({ anilist: 'PAUSED', mal: 'PAUSED' });
+    expect(retried).toMatchObject({ status: 'done', toRetry: [] });
+    expect(retried.written.map((w) => w.services)).toEqual([['anilist', 'mal']]);
+  });
+
+  it('service worker arrêté entre les deux écritures : la première est déjà enregistrée, la reprise n’écrit que l’autre service', async () => {
+    let atMalWrite: Promise<DormantJob | null> | null = null;
+    statefulLists(() => {
+      atMalWrite ??= storedJob();
+      return false;
+    });
+    await startDormantBulk({ service: 'anilist', status: 'PAUSED', entries: SERIES.slice(0, 1) });
+    await finished();
+    const interrupted = await (atMalWrite as Promise<DormantJob | null> | null);
+    expect(interrupted?.written.map((w) => w.services)).toEqual([['anilist']]);
+
+    sw.calls.length = 0;
+    const lists = statefulLists(() => false);
+    lists.anilist = 'PAUSED';
+    await chrome.storage.local.set({ [DORMANT_JOB_KEY]: { ...interrupted, updatedAt: Date.now() - 90_000 }, [DORMANT_JOB_ITEMS_KEY]: startDormantJob('PAUSED', [{ entry: entry(101, 'A') }], 'anilist', { anilist: 0, mal: 0 }, Date.now()).items });
+    await resumeDormantJob();
+    const job = await finished();
+    expect(writes().map((w) => w.services)).toEqual([['mal']]);
+    expect(lists.mal).toBe('PAUSED');
+    expect(job).toMatchObject({ status: 'done', updated: 1, skipped: 0 });
+  });
 });
 
 describe('« Tout mettre en pause » : tâche du service worker', () => {
