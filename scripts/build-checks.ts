@@ -39,8 +39,8 @@ export const ADN_CONTENT_BUDGET_BYTES = 54 * 1024;
  * absent de cette table, et une entrée de la table absente du manifeste.
  */
 export const MANIFEST_SCRIPT_BUDGETS: readonly { file: string; label: string; bytes: number }[] = [
-  { file: 'src/content/crunchyroll/content-crunchyroll.iife.js', label: 'script de contenu Crunchyroll', bytes: CRUNCHYROLL_CONTENT_BUDGET_BYTES },
-  { file: 'src/content/adn/content-adn.iife.js', label: 'script de contenu ADN', bytes: ADN_CONTENT_BUDGET_BYTES },
+  { file: 'src/content/crunchyroll/content-crunchyroll.iife.js', label: 'Crunchyroll content script', bytes: CRUNCHYROLL_CONTENT_BUDGET_BYTES },
+  { file: 'src/content/adn/content-adn.iife.js', label: 'ADN content script', bytes: ADN_CONTENT_BUDGET_BYTES },
 ];
 
 /** Budget des deux scripts Netflix (IIFE autonomes, clés i18n du contenu comprises) : 59,4 Ko mesurés au 2026-10-11, ~10 % de marge */
@@ -80,8 +80,8 @@ export function manifestScriptFiles(manifest: BuiltManifest, world: 'MAIN' | 'IS
 export function checkManifestScriptBudgets(manifest: BuiltManifest): string[] {
   const isolated = manifestScriptFiles(manifest, 'ISOLATED');
   return [
-    ...isolated.filter((file) => !MANIFEST_SCRIPT_BUDGETS.some((budget) => budget.file === file)).map((file) => `${file} : script isolé du manifeste sans budget`),
-    ...MANIFEST_SCRIPT_BUDGETS.filter((budget) => !isolated.includes(budget.file)).map((budget) => `${budget.label} (${budget.file}) absent du manifeste`),
+    ...isolated.filter((file) => !MANIFEST_SCRIPT_BUDGETS.some((budget) => budget.file === file)).map((file) => `${file}: isolated manifest script without a budget`),
+    ...MANIFEST_SCRIPT_BUDGETS.filter((budget) => !isolated.includes(budget.file)).map((budget) => `${budget.label} (${budget.file}) missing from the manifest`),
   ];
 }
 
@@ -126,27 +126,27 @@ export function checkCommands(built: BuiltManifest, expected: BuiltManifest, tar
   const commands = built.commands ?? {};
   const actual = JSON.stringify(commands);
   const wanted = JSON.stringify(expected.commands ?? {});
-  if (actual !== wanted) errors.push(`commands : ${actual} ≠ manifeste source ${wanted}`);
+  if (actual !== wanted) errors.push(`commands: ${actual} ≠ source manifest ${wanted}`);
 
   const suggested = Object.entries(commands).filter(([, command]) => command.suggested_key !== undefined);
-  if (suggested.length > MAX_SUGGESTED_KEYS) errors.push(`commands : ${suggested.length} touches suggérées (Chrome en accepte ${MAX_SUGGESTED_KEYS} au plus)`);
+  if (suggested.length > MAX_SUGGESTED_KEYS) errors.push(`commands: ${suggested.length} suggested keys (Chrome accepts ${MAX_SUGGESTED_KEYS} at most)`);
   const seen = new Map<string, string>();
   for (const [name, command] of suggested) {
     for (const [platform, key] of Object.entries(command.suggested_key ?? {})) {
       const id = `${platform}:${key.toLowerCase()}`;
       const other = seen.get(id);
-      if (other !== undefined) errors.push(`commands : ${key} (${platform}) suggérée pour ${other} et ${name}`);
+      if (other !== undefined) errors.push(`commands: ${key} (${platform}) suggested for both ${other} and ${name}`);
       seen.set(id, name);
     }
   }
 
   const [wantedPanel, otherPanel] = target === 'firefox' ? [FIREFOX_PANEL_COMMAND, SOURCE_PANEL_COMMAND] : [SOURCE_PANEL_COMMAND, FIREFOX_PANEL_COMMAND];
-  if (!(wantedPanel in commands)) errors.push(`commands : ${wantedPanel} absente (raccourci du panneau latéral, ${target})`);
-  if (otherPanel in commands) errors.push(`commands : ${otherPanel} inattendue sur ${target}`);
+  if (!(wantedPanel in commands)) errors.push(`commands: ${wantedPanel} missing (side panel shortcut, ${target})`);
+  if (otherPanel in commands) errors.push(`commands: unexpected ${otherPanel} on ${target}`);
   const panelDeclared = target === 'firefox' ? built.sidebar_action !== undefined : built.side_panel !== undefined;
-  if (!panelDeclared) errors.push(`commands : ${wantedPanel} sans ${target === 'firefox' ? 'sidebar_action' : 'side_panel'}`);
+  if (!panelDeclared) errors.push(`commands: ${wantedPanel} without ${target === 'firefox' ? 'sidebar_action' : 'side_panel'}`);
   if (target === 'firefox') {
-    for (const { command, key } of firefoxMenuKeyConflicts(commands)) errors.push(`commands : ${key} (${command}) ouvre un menu de Firefox (lettre d’accès)`);
+    for (const { command, key } of firefoxMenuKeyConflicts(commands)) errors.push(`commands: ${key} (${command}) opens a Firefox menu (access key)`);
   }
   return errors;
 }
@@ -195,30 +195,30 @@ export function checkWebAccessibleResources(manifest: BuiltManifest): string[] {
   const scriptHosts = new Set((manifest.content_scripts ?? []).flatMap((script) => script.matches ?? []));
   for (const entry of entries) {
     const label = JSON.stringify(entry.matches ?? entry.extension_ids ?? []);
-    if ((entry.matches ?? []).some(isAllSites)) errors.push(`web_accessible_resources ${label} : ressources exposées à tous les sites`);
+    if ((entry.matches ?? []).some(isAllSites)) errors.push(`web_accessible_resources ${label}: resources exposed to all sites`);
     const exposed = (entry.matches ?? []).filter((pattern) => scriptHosts.has(pattern));
-    if (exposed.length > 0) errors.push(`web_accessible_resources ${label} : ressources exposées aux sites des scripts du manifeste (${exposed.join(', ')})`);
+    if (exposed.length > 0) errors.push(`web_accessible_resources ${label}: resources exposed to the sites of the manifest scripts (${exposed.join(', ')})`);
     for (const resource of entry.resources) {
-      if (resource.includes('<') || resource.includes('*')) errors.push(`web_accessible_resources ${label} : ressource non résolue « ${resource} »`);
+      if (resource.includes('<') || resource.includes('*')) errors.push(`web_accessible_resources ${label}: unresolved resource "${resource}"`);
     }
     const injected = entry.resources.filter(isExtensionInjectedScript);
-    if (injected.length > 0) errors.push(`web_accessible_resources ${label} : scripts injectés par l'extension exposés aux sites (${injected.join(', ')})`);
+    if (injected.length > 0) errors.push(`web_accessible_resources ${label}: scripts injected by the extension exposed to sites (${injected.join(', ')})`);
     const iife = entry.resources.filter((file) => isIife(file) && !isExtensionInjectedScript(file));
     if (iife.length === 0) continue;
     for (const platform of OPTIONAL_PLATFORMS) {
       const own = iife.filter((file) => registeredScriptPlatform(file) === platform.dir);
       if (own.length === 0) continue;
       if (JSON.stringify(entry.matches ?? []) !== JSON.stringify([platform.pattern])) {
-        errors.push(`web_accessible_resources ${label} : scripts ${platform.label} (${own.join(', ')}) exposés hors de ${platform.pattern}`);
+        errors.push(`web_accessible_resources ${label}: ${platform.label} scripts (${own.join(', ')}) exposed outside ${platform.pattern}`);
       }
-      if (own.length !== entry.resources.length) errors.push(`web_accessible_resources ${label} : entrée ${platform.label} mêlée à d'autres ressources`);
+      if (own.length !== entry.resources.length) errors.push(`web_accessible_resources ${label}: ${platform.label} entry mixed with other resources`);
     }
     const unknown = iife.filter((file) => registeredScriptPlatform(file) === null);
-    if (unknown.length > 0) errors.push(`web_accessible_resources ${label} : scripts sans plateforme connue (${unknown.join(', ')})`);
+    if (unknown.length > 0) errors.push(`web_accessible_resources ${label}: scripts of no known platform (${unknown.join(', ')})`);
   }
   for (const platform of OPTIONAL_PLATFORMS) {
     if (!entries.some((entry) => entry.resources.some((file) => registeredScriptPlatform(file) === platform.dir))) {
-      errors.push(`web_accessible_resources : scripts ${platform.label} (*.iife.js) absents`);
+      errors.push(`web_accessible_resources: ${platform.label} scripts (*.iife.js) missing`);
     }
   }
   return errors;
@@ -234,15 +234,15 @@ export function checkAccessDeclarations(built: BuiltManifest, expected: BuiltMan
   for (const field of ACCESS_FIELDS) {
     const actual = JSON.stringify(built[field] ?? []);
     const wanted = JSON.stringify(expected[field] ?? []);
-    if (actual !== wanted) errors.push(`${field} : ${actual} ≠ manifeste source ${wanted}`);
+    if (actual !== wanted) errors.push(`${field}: ${actual} ≠ source manifest ${wanted}`);
   }
   const matches = (manifest: BuiltManifest): string => JSON.stringify((manifest.content_scripts ?? []).map((script) => script.matches ?? []));
-  if (matches(built) !== matches(expected)) errors.push(`content_scripts.matches : ${matches(built)} ≠ manifeste source ${matches(expected)}`);
+  if (matches(built) !== matches(expected)) errors.push(`content_scripts.matches: ${matches(built)} ≠ source manifest ${matches(expected)}`);
 
   for (const { pattern } of OPTIONAL_PLATFORMS) {
-    if (built.host_permissions?.includes(pattern)) errors.push(`${pattern} dans host_permissions`);
-    if ((built.content_scripts ?? []).some((script) => script.matches?.includes(pattern))) errors.push(`${pattern} dans content_scripts`);
-    if (!built.optional_host_permissions?.includes(pattern)) errors.push(`${pattern} absent de optional_host_permissions`);
+    if (built.host_permissions?.includes(pattern)) errors.push(`${pattern} in host_permissions`);
+    if ((built.content_scripts ?? []).some((script) => script.matches?.includes(pattern))) errors.push(`${pattern} in content_scripts`);
+    if (!built.optional_host_permissions?.includes(pattern)) errors.push(`${pattern} missing from optional_host_permissions`);
   }
   return errors;
 }
@@ -260,7 +260,7 @@ export function checkHttpsPatterns(built: BuiltManifest): string[] {
     ['web_accessible_resources.matches', (built.web_accessible_resources ?? []).flatMap((entry) => entry.matches ?? [])],
   ];
   return fields.flatMap(([field, patterns]) =>
-    patterns.filter((pattern) => !pattern.startsWith('https://')).map((pattern) => `${field} : « ${pattern} » n’est pas en https:// (SEC-02)`),
+    patterns.filter((pattern) => !pattern.startsWith('https://')).map((pattern) => `${field}: "${pattern}" does not use https:// (SEC-02)`),
   );
 }
 
@@ -270,9 +270,9 @@ export function checkHttpsPatterns(built: BuiltManifest): string[] {
  */
 export function checkContentSecurityPolicy(built: BuiltManifest, expected: BuiltManifest): string[] {
   const wanted = expected.content_security_policy?.extension_pages;
-  if (wanted === undefined) return ['content_security_policy.extension_pages absente du manifeste source'];
+  if (wanted === undefined) return ['content_security_policy.extension_pages missing from the source manifest'];
   const actual = built.content_security_policy?.extension_pages;
-  if (actual !== wanted) return [`content_security_policy.extension_pages : ${JSON.stringify(actual ?? null)} ≠ manifeste source ${JSON.stringify(wanted)}`];
+  if (actual !== wanted) return [`content_security_policy.extension_pages: ${JSON.stringify(actual ?? null)} ≠ source manifest ${JSON.stringify(wanted)}`];
   return [];
 }
 
@@ -333,11 +333,11 @@ const squash = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /** La notice est dans le paquet et reprend le texte de chaque licence (espaces et retours à la ligne ignorés) */
 export function checkThirdPartyNotices(files: ReadonlySet<string>, read: (file: string) => string, licenses: ReadonlyMap<string, string>): string[] {
-  if (!files.has(THIRD_PARTY_NOTICES)) return [`${THIRD_PARTY_NOTICES} absent du paquet (licences de ${[...licenses.keys()].join(', ')})`];
+  if (!files.has(THIRD_PARTY_NOTICES)) return [`${THIRD_PARTY_NOTICES} missing from the package (licenses of ${[...licenses.keys()].join(', ')})`];
   const notice = squash(read(THIRD_PARTY_NOTICES));
   return [...licenses]
     .filter(([, license]) => !notice.includes(squash(license)))
-    .map(([name]) => `${THIRD_PARTY_NOTICES} : licence de ${name} absente ou différente de node_modules/${name}`);
+    .map(([name]) => `${THIRD_PARTY_NOTICES}: ${name} license missing or different from node_modules/${name}`);
 }
 
 /**
@@ -349,7 +349,7 @@ export function checkUnreferencedFiles(files: ReadonlySet<string>, used: Readonl
   return [...files]
     .filter((file) => !used.has(file) && !file.startsWith('_locales/') && file !== THIRD_PARTY_NOTICES)
     .sort()
-    .map((file) => `${file} : fichier du paquet que rien ne référence`);
+    .map((file) => `${file}: packaged file that nothing references`);
 }
 
 /** Polices en woff2 seul, lu par tous les navigateurs pris en charge (PERF-22 : le .woff de repli de @fontsource n'était jamais chargé) */
@@ -357,7 +357,7 @@ export function checkFontFormats(files: Iterable<string>): string[] {
   return [...files]
     .filter((file) => /\.(woff|ttf|otf|eot)$/i.test(file))
     .sort()
-    .map((file) => `${file} : police hors woff2`);
+    .map((file) => `${file}: font not in woff2`);
 }
 
 /** Catalogues de traduction du paquet (`assets/locales/*.json`), triés */
@@ -384,13 +384,13 @@ export function checkLocaleCatalogs(
   for (const file of emitted) byContent.set(read(file), [...(byContent.get(read(file)) ?? []), file]);
   for (const [locale, source] of sources) {
     const matches = byContent.get(source) ?? [];
-    if (matches.length === 0) errors.push(`catalogue ${locale} absent de ${LOCALE_CATALOG_DIR}/ (contenu de src/i18n/locales/${locale}.json)`);
-    else if (!matches.some((file) => referenced.has(file))) errors.push(`catalogue ${locale} (${matches.join(', ')}) jamais référencé par le code`);
+    if (matches.length === 0) errors.push(`${locale} catalog missing from ${LOCALE_CATALOG_DIR}/ (contents of src/i18n/locales/${locale}.json)`);
+    else if (!matches.some((file) => referenced.has(file))) errors.push(`${locale} catalog (${matches.join(', ')}) never referenced by the code`);
   }
   const contents = new Set(sources.values());
   for (const file of emitted) {
-    if (file === `${LOCALE_CATALOG_DIR}/en.json`) errors.push(`${file} : anglais dupliqué (déjà embarqué dans le code)`);
-    else if (!contents.has(read(file))) errors.push(`${file} : aucun catalogue source de ce contenu`);
+    if (file === `${LOCALE_CATALOG_DIR}/en.json`) errors.push(`${file}: duplicate English catalog (already bundled in the code)`);
+    else if (!contents.has(read(file))) errors.push(`${file}: no source catalog has these contents`);
   }
   return errors;
 }
@@ -416,16 +416,16 @@ export function isMainWorldBridge(file: string): boolean {
 export const MAIN_WORLD_FORBIDDEN: readonly { pattern: RegExp; label: string }[] = [
   { pattern: /\bchrome\./, label: 'chrome.' },
   { pattern: /\bbrowser\.(?:runtime|storage|tabs)/, label: 'browser.' },
-  { pattern: /getResponseHeader|getAllResponseHeaders/, label: 'lecture d’en-têtes de réponse' },
+  { pattern: /getResponseHeader|getAllResponseHeaders/, label: 'response header access' },
   { pattern: /setRequestHeader/, label: 'setRequestHeader' },
   { pattern: /\.headers\b/, label: '.headers' },
   { pattern: /document\.cookie/, label: 'document.cookie' },
-  { pattern: /\b(?:localStorage|sessionStorage|indexedDB)\b/, label: 'stockage de la page' },
+  { pattern: /\b(?:localStorage|sessionStorage|indexedDB)\b/, label: 'page storage' },
 ];
 
 /** Erreurs d'un pont du monde MAIN qui contient une chaîne de `MAIN_WORLD_FORBIDDEN` */
 export function checkMainWorldBridge(file: string, code: string): string[] {
-  return MAIN_WORLD_FORBIDDEN.filter(({ pattern }) => pattern.test(code)).map(({ label }) => `${file} : « ${label} » interdit dans un pont du monde MAIN`);
+  return MAIN_WORLD_FORBIDDEN.filter(({ pattern }) => pattern.test(code)).map(({ label }) => `${file}: "${label}" is forbidden in a MAIN-world bridge`);
 }
 
 /**
@@ -439,5 +439,5 @@ export const DEV_ONLY_MARKERS: readonly string[] = ['debug:matchDiagnostic', '[d
 
 /** Erreurs pour chaque fichier JS du paquet qui contient un marqueur de `DEV_ONLY_MARKERS` */
 export function checkNoDevMarkers(file: string, code: string): string[] {
-  return DEV_ONLY_MARKERS.filter((marker) => code.includes(marker)).map((marker) => `${file} : marqueur de build de développement « ${marker} » dans le paquet`);
+  return DEV_ONLY_MARKERS.filter((marker) => code.includes(marker)).map((marker) => `${file}: development build marker "${marker}" in the package`);
 }

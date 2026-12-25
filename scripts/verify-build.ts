@@ -67,7 +67,7 @@ function listFiles(dir: string): string[] {
   });
 }
 
-const kib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} Ko`;
+const kib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 
 /** Vérifie un paquet ; retourne la liste des erreurs (vide = conforme) */
 function verifyTarget(target: BuildTarget, source: SourceManifest): string[] {
@@ -77,7 +77,7 @@ function verifyTarget(target: BuildTarget, source: SourceManifest): string[] {
   try {
     manifest = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8')) as BuiltManifest;
   } catch {
-    return [`${outDir}/manifest.json introuvable : lancez \`npm run ${target === 'firefox' ? 'build:firefox' : 'build'}\``];
+    return [`${outDir}/manifest.json not found: run \`npm run ${target === 'firefox' ? 'build:firefox' : 'build'}\``];
   }
 
   const files = new Set(listFiles(dist).map((file) => relative(dist, file).split(sep).join('/')));
@@ -98,9 +98,9 @@ function verifyTarget(target: BuildTarget, source: SourceManifest): string[] {
 
   // 1. Références : manifeste, puis pages, styles et chunks (imports, getURL, chemins des scripts enregistrés)
   const roots = manifestReferences(manifest);
-  for (const ref of roots) if (!files.has(ref)) errors.push(`manifest.json → ${ref} : fichier absent`);
+  for (const ref of roots) if (!files.has(ref)) errors.push(`manifest.json → ${ref}: missing file`);
   for (const file of [...files].sort()) {
-    for (const ref of referencesOf(file)) if (!files.has(ref)) errors.push(`${file} → ${ref} : fichier absent`);
+    for (const ref of referencesOf(file)) if (!files.has(ref)) errors.push(`${file} → ${ref}: missing file`);
   }
 
   // 2. Ressources exposées aux pages web
@@ -112,9 +112,9 @@ function verifyTarget(target: BuildTarget, source: SourceManifest): string[] {
     try {
       new Script(read(file), { filename: file });
     } catch (error: unknown) {
-      errors.push(`${file} : script classique invalide (import/export au niveau supérieur ?) : ${error instanceof Error ? error.message : String(error)}`);
+      errors.push(`${file}: invalid classic script (top-level import/export?): ${error instanceof Error ? error.message : String(error)}`);
     }
-    if (hasDynamicImport(read(file))) errors.push(`${file} : import() dynamique (chargeur ESM, cassé en monde MAIN)`);
+    if (hasDynamicImport(read(file))) errors.push(`${file}: dynamic import() (ESM loader, broken in the MAIN world)`);
   }
 
   // 4. Permissions livrées = manifeste source adapté à la cible
@@ -139,15 +139,15 @@ function verifyTarget(target: BuildTarget, source: SourceManifest): string[] {
   // Lecteurs de l'historique injectés par la page d'import (IIFE autonome, hors du script du manifeste)
   const historyFiles = iifeFiles.filter(isExtensionInjectedScript);
   const historyBytes = historyFiles.reduce((total, file) => total + size(file), 0);
-  if (historyFiles.length === 0) errors.push('lecteurs de l’historique (src/content/history/*.iife.js) absents');
-  if (historyBytes > HISTORY_READER_BUDGET_BYTES) errors.push(`lecteurs de l’historique : ${kib(historyBytes)} > budget ${kib(HISTORY_READER_BUDGET_BYTES)}`);
+  if (historyFiles.length === 0) errors.push('history readers (src/content/history/*.iife.js) missing');
+  if (historyBytes > HISTORY_READER_BUDGET_BYTES) errors.push(`history readers: ${kib(historyBytes)} > budget ${kib(HISTORY_READER_BUDGET_BYTES)}`);
   for (const script of manifestScripts) {
-    if (script.total > script.bytes) errors.push(`${script.label} : ${kib(script.total)} > budget ${kib(script.bytes)}`);
+    if (script.total > script.bytes) errors.push(`${script.label}: ${kib(script.total)} > budget ${kib(script.bytes)}`);
   }
-  if (bridgeBytes > CRUNCHYROLL_BRIDGE_BUDGET_BYTES) errors.push(`pont Crunchyroll (monde MAIN) : ${kib(bridgeBytes)} > budget ${kib(CRUNCHYROLL_BRIDGE_BUDGET_BYTES)}`);
-  if (netflixBytes > NETFLIX_SCRIPTS_BUDGET_BYTES) errors.push(`scripts Netflix : ${kib(netflixBytes)} > budget ${kib(NETFLIX_SCRIPTS_BUDGET_BYTES)}`);
-  if (disneyBytes > DISNEY_SCRIPTS_BUDGET_BYTES) errors.push(`scripts Disney+ : ${kib(disneyBytes)} > budget ${kib(DISNEY_SCRIPTS_BUDGET_BYTES)}`);
-  if (primeBytes > PRIME_SCRIPTS_BUDGET_BYTES) errors.push(`scripts Prime Video : ${kib(primeBytes)} > budget ${kib(PRIME_SCRIPTS_BUDGET_BYTES)}`);
+  if (bridgeBytes > CRUNCHYROLL_BRIDGE_BUDGET_BYTES) errors.push(`Crunchyroll bridge (MAIN world): ${kib(bridgeBytes)} > budget ${kib(CRUNCHYROLL_BRIDGE_BUDGET_BYTES)}`);
+  if (netflixBytes > NETFLIX_SCRIPTS_BUDGET_BYTES) errors.push(`Netflix scripts: ${kib(netflixBytes)} > budget ${kib(NETFLIX_SCRIPTS_BUDGET_BYTES)}`);
+  if (disneyBytes > DISNEY_SCRIPTS_BUDGET_BYTES) errors.push(`Disney+ scripts: ${kib(disneyBytes)} > budget ${kib(DISNEY_SCRIPTS_BUDGET_BYTES)}`);
+  if (primeBytes > PRIME_SCRIPTS_BUDGET_BYTES) errors.push(`Prime Video scripts: ${kib(primeBytes)} > budget ${kib(PRIME_SCRIPTS_BUDGET_BYTES)}`);
 
   // 6. Catalogues de traduction : référencés par le code des pages et du service worker (chemins émis par Vite)
   const used = reachableFiles(['manifest.json', ...roots], referencesOf);
@@ -171,15 +171,15 @@ function verifyTarget(target: BuildTarget, source: SourceManifest): string[] {
   errors.push(...checkThirdPartyNotices(files, read, licenses));
 
   const status = errors.length === 0 ? '✔' : '✖';
-  console.log(`${status} ${outDir}/ : ${files.size} fichiers, ${roots.length} références du manifeste`);
-  for (const script of manifestScripts) console.log(`  ${script.label} : ${kib(script.total)} / ${kib(script.bytes)} (${[...script.reached].filter((file) => files.has(file)).join(', ')})`);
-  console.log(`  pont Crunchyroll (monde MAIN) : ${kib(bridgeBytes)} / ${kib(CRUNCHYROLL_BRIDGE_BUDGET_BYTES)} (${[...bridgeFiles].join(', ')})`);
+  console.log(`${status} ${outDir}/: ${files.size} files, ${roots.length} manifest references`);
+  for (const script of manifestScripts) console.log(`  ${script.label}: ${kib(script.total)} / ${kib(script.bytes)} (${[...script.reached].filter((file) => files.has(file)).join(', ')})`);
+  console.log(`  Crunchyroll bridge (MAIN world): ${kib(bridgeBytes)} / ${kib(CRUNCHYROLL_BRIDGE_BUDGET_BYTES)} (${[...bridgeFiles].join(', ')})`);
   const listOf = (dir: string): string => iifeFiles.filter((file) => registeredScriptPlatform(file) === dir).join(', ');
-  console.log(`  scripts Netflix : ${kib(netflixBytes)} / ${kib(NETFLIX_SCRIPTS_BUDGET_BYTES)} (${listOf('netflix')})`);
-  console.log(`  scripts Disney+ : ${kib(disneyBytes)} / ${kib(DISNEY_SCRIPTS_BUDGET_BYTES)} (${listOf('disney')})`);
-  console.log(`  scripts Prime Video : ${kib(primeBytes)} / ${kib(PRIME_SCRIPTS_BUDGET_BYTES)} (${listOf('prime')})`);
-  console.log(`  lecteurs de l’historique (injectés par la page d’import) : ${kib(historyBytes)} / ${kib(HISTORY_READER_BUDGET_BYTES)} (${historyFiles.join(', ')})`);
-  console.log(`  catalogues de traduction : ${catalogSources.size} langues lues à la demande, ${catalogFiles.length} fichiers (${LOCALE_CATALOG_DIR}/, ${kib(catalogBytes)} ; contenus identiques regroupés), anglais embarqué`);
+  console.log(`  Netflix scripts: ${kib(netflixBytes)} / ${kib(NETFLIX_SCRIPTS_BUDGET_BYTES)} (${listOf('netflix')})`);
+  console.log(`  Disney+ scripts: ${kib(disneyBytes)} / ${kib(DISNEY_SCRIPTS_BUDGET_BYTES)} (${listOf('disney')})`);
+  console.log(`  Prime Video scripts: ${kib(primeBytes)} / ${kib(PRIME_SCRIPTS_BUDGET_BYTES)} (${listOf('prime')})`);
+  console.log(`  history readers (injected by the import page): ${kib(historyBytes)} / ${kib(HISTORY_READER_BUDGET_BYTES)} (${historyFiles.join(', ')})`);
+  console.log(`  translation catalogs: ${catalogSources.size} languages loaded on demand, ${catalogFiles.length} files (${LOCALE_CATALOG_DIR}/, ${kib(catalogBytes)}; identical contents merged), English bundled`);
   return errors;
 }
 

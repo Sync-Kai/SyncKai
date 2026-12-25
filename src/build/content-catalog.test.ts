@@ -13,7 +13,7 @@ describe('contentCatalogs', () => {
 
   it('une clé absente fait échouer le build', () => {
     const { 'common.retry': _removed, ...incomplete } = en;
-    expect(() => contentCatalogs(incomplete)).toThrow(/en .*common\.retry/);
+    expect(() => contentCatalogs(incomplete)).toThrow(/English catalog.*common\.retry/);
   });
 
   it('valeur du define : JSON stable, identique à celle injectée dans les tests', () => {

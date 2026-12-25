@@ -125,7 +125,7 @@ export type FirefoxManifest<M extends SourceManifest> = Omit<M, 'key' | 'minimum
 export function parseBuildTarget(value: string | undefined): BuildTarget {
   if (value === undefined || value === '') return 'chrome';
   const target = BUILD_TARGETS.find((candidate) => candidate === value);
-  if (!target) throw new Error(`SYNCKAI_TARGET inconnu : « ${value} » (attendu : ${BUILD_TARGETS.join(', ')})`);
+  if (!target) throw new Error(`Unknown SYNCKAI_TARGET "${value}" (expected: ${BUILD_TARGETS.join(', ')})`);
   return target;
 }
 

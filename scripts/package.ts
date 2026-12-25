@@ -129,16 +129,16 @@ function gitOrNull(args: readonly string[]): string | null {
 }
 
 function git(args: readonly string[]): string {
-  return gitOrNull(args) ?? fail(`git ${args.join(' ')} a échoué.`);
+  return gitOrNull(args) ?? fail(`git ${args.join(' ')} failed.`);
 }
 
 /** Archive des sources (relecture AMO) : HEAD tel que commité, plus la date du commit pour un build reproductible */
 function packageSource(version: string): void {
   if (gitOrNull(['cat-file', '-e', 'HEAD:BUILD.md']) === null) {
-    fail('BUILD.md absent de HEAD : commitez-le avant de créer l’archive des sources.');
+    fail('BUILD.md is missing from HEAD: commit it before creating the source archive.');
   }
   if (git(['status', '--porcelain', '--untracked-files=no']) !== '') {
-    console.warn('⚠ Modifications non commitées : elles ne sont pas dans l’archive (seul HEAD est archivé).');
+    console.warn('⚠ Uncommitted changes are not in the archive (only HEAD is archived).');
   }
   // Lu par vite.config.ts quand l'archive est construite hors dépôt git. Même commande git que le build du paquet
   // (GIT_COMMIT_EPOCH_ARGS) → même __SYNCKAI_BUILD__ ; vérifié en CI par un build depuis l'archive (diff -r)
@@ -147,7 +147,7 @@ function packageSource(version: string): void {
   const zipPath = join(RELEASE, `synckai-${version}-source.zip`);
   git(['archive', '--format=zip', `--add-virtual-file=.source-date-epoch:${epoch}`, '-o', zipPath, 'HEAD']);
   console.log(`✔ ${relative(ROOT, zipPath)}`);
-  console.log(`  ${git(['rev-parse', '--short', 'HEAD'])} · ${(statSync(zipPath).size / 1024).toFixed(1)} Ko · SOURCE_DATE_EPOCH ${epoch}`);
+  console.log(`  ${git(['rev-parse', '--short', 'HEAD'])} · ${(statSync(zipPath).size / 1024).toFixed(1)} KiB · SOURCE_DATE_EPOCH ${epoch}`);
 }
 
 /** Vérifications du manifest propres au store visé ; retourne le manifest à écrire dans l'archive */
@@ -157,10 +157,10 @@ function storeManifest(manifest: Manifest, target: BuildTarget): Manifest {
     const { key: _key, ...chromeManifest } = manifest;
     return chromeManifest;
   }
-  if ('key' in manifest) fail('Champ `key` présent dans le manifest Firefox.');
+  if ('key' in manifest) fail('The Firefox manifest contains a `key` field.');
   if (manifest.browser_specific_settings?.gecko?.id !== FIREFOX_GECKO_ID) fail(`browser_specific_settings.gecko.id ≠ ${FIREFOX_GECKO_ID}.`);
   if (!manifest.background?.scripts?.length || manifest.background.service_worker !== undefined) {
-    fail('Firefox attend background.scripts (sans service_worker).');
+    fail('Firefox expects background.scripts (without service_worker).');
   }
   return manifest;
 }
@@ -172,18 +172,18 @@ function packageBuild(version: string, target: BuildTarget): void {
   try {
     manifest = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8')) as Manifest;
   } catch {
-    fail(`${outDir}/manifest.json introuvable : lancez \`npm run ${target === 'firefox' ? 'build:firefox' : 'build'}\`.`);
+    fail(`${outDir}/manifest.json not found: run \`npm run ${target === 'firefox' ? 'build:firefox' : 'build'}\`.`);
   }
 
   if (manifest.version !== version) {
-    fail(`Version du manifest (${manifest.version}) ≠ package.json (${version}).`);
+    fail(`Manifest version (${manifest.version}) ≠ package.json (${version}).`);
   }
 
   for (const locale of REQUIRED_LOCALES) {
     try {
       statSync(join(dist, '_locales', locale, 'messages.json'));
     } catch {
-      fail(`_locales/${locale}/messages.json manquant dans ${outDir}/.`);
+      fail(`_locales/${locale}/messages.json is missing from ${outDir}/.`);
     }
   }
 
@@ -191,8 +191,8 @@ function packageBuild(version: string, target: BuildTarget): void {
   const entries: ZipEntry[] = [];
   for (const file of listFiles(dist).sort()) {
     const name = relative(dist, file).split(sep).join('/');
-    if (name.endsWith('.map')) fail(`Source map interdite dans le paquet : ${name}`);
-    if (statSync(file).size > MAX_FILE_BYTES) fail(`Fichier > 10 Mo : ${name}`);
+    if (name.endsWith('.map')) fail(`Source map forbidden in the package: ${name}`);
+    if (statSync(file).size > MAX_FILE_BYTES) fail(`File larger than 10 MiB: ${name}`);
     entries.push({
       name,
       data: name === 'manifest.json' ? Buffer.from(`${JSON.stringify(packed, null, 2)}\n`, 'utf8') : readFileSync(file),
@@ -201,7 +201,7 @@ function packageBuild(version: string, target: BuildTarget): void {
 
   const packedManifest = entries.find((entry) => entry.name === 'manifest.json');
   if (packedManifest && 'key' in (JSON.parse(Buffer.from(packedManifest.data).toString('utf8')) as Manifest)) {
-    fail('Le champ `key` est toujours présent dans le manifest empaqueté.');
+    fail('The packaged manifest still contains the `key` field.');
   }
 
   const zip = createZip(entries);
@@ -211,11 +211,11 @@ function packageBuild(version: string, target: BuildTarget): void {
   writeFileSync(zipPath, zip);
 
   console.log(`✔ ${relative(ROOT, zipPath)}`);
-  console.log(`  ${entries.length} fichiers · ${(zip.length / 1024).toFixed(1)} Ko`);
+  console.log(`  ${entries.length} files · ${(zip.length / 1024).toFixed(1)} KiB`);
   console.log(
     target === 'chrome'
-      ? `  manifest : version ${manifest.version}, key ${manifest.key ? 'retirée' : 'absente'}`
-      : `  manifest : version ${manifest.version}, gecko ${FIREFOX_GECKO_ID}`,
+      ? `  manifest: version ${manifest.version}, key ${manifest.key ? 'removed' : 'absent'}`
+      : `  manifest: version ${manifest.version}, gecko ${FIREFOX_GECKO_ID}`,
   );
 }
 

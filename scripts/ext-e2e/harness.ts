@@ -242,7 +242,7 @@ export async function launchExtension(options: LaunchOptions): Promise<Extension
           }
         } catch (error: unknown) {
           // Worker arrêté pendant la réponse : rien à faire, la requête est perdue avec lui
-          if (!closed) console.warn('[ext-e2e] Réponse simulée impossible :', request.url, error);
+          if (!closed) console.warn('[ext-e2e] Mocked response could not be sent:', request.url, error);
         }
       })();
     });

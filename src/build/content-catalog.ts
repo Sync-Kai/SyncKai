@@ -4,7 +4,7 @@ import type { Catalog } from '../i18n/core';
 /** Textes des seules clés de contenu ; une clé absente fait échouer le build plutôt que d'afficher la clé brute */
 function pick(catalog: Catalog): ContentCatalog {
   const missing = CONTENT_KEYS.filter((key) => typeof catalog[key] !== 'string');
-  if (missing.length > 0) throw new Error(`Catalogue en : clés des scripts de contenu absentes (${missing.join(', ')})`);
+  if (missing.length > 0) throw new Error(`English catalog: missing content script keys (${missing.join(', ')})`);
   return Object.fromEntries(CONTENT_KEYS.map((key) => [key, catalog[key]])) as Record<ContentKey, string>;
 }
 

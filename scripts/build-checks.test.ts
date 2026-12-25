@@ -105,8 +105,8 @@ describe('checkManifestScriptBudgets', () => {
 
   it('script isolé sans budget, budget sans script', () => {
     expect(checkManifestScriptBudgets({ content_scripts: [{ matches: CR, js: [CR_SCRIPT, 'src/content/content.iife.js'] }] })).toEqual([
-      'src/content/content.iife.js : script isolé du manifeste sans budget',
-      `script de contenu ADN (${ADN_SCRIPT}) absent du manifeste`,
+      'src/content/content.iife.js: isolated manifest script without a budget',
+      `ADN content script (${ADN_SCRIPT}) missing from the manifest`,
     ]);
   });
 
@@ -126,27 +126,27 @@ describe('checkWebAccessibleResources', () => {
 
   it('chunks du script Crunchyroll / ADN exposés à ses sites (chargeur ESM de crxjs) : la page détecterait l’extension', () => {
     expect(checkWebAccessibleResources({ ...base, web_accessible_resources: [crEntry, netflixEntry, disneyEntry, primeEntry] })).toEqual([
-      'web_accessible_resources ["https://*.crunchyroll.com/*"] : ressources exposées aux sites des scripts du manifeste (https://*.crunchyroll.com/*)',
+      'web_accessible_resources ["https://*.crunchyroll.com/*"]: resources exposed to the sites of the manifest scripts (https://*.crunchyroll.com/*)',
     ]);
   });
 
   it('scripts Netflix exposés à tous les sites (exposition par défaut de crxjs)', () => {
     const errors = checkWebAccessibleResources({ web_accessible_resources: [{ ...netflixEntry, matches: ['http://*/*', 'https://*/*'] }, disneyEntry, primeEntry] });
     expect(errors).toHaveLength(2);
-    expect(errors.join('\n')).toMatch(/tous les sites/);
-    expect(errors.join('\n')).toMatch(/hors de/);
+    expect(errors.join('\n')).toMatch(/all sites/);
+    expect(errors.join('\n')).toMatch(/exposed outside/);
   });
 
   it('<all_urls>, repère crxjs non résolu, entrée Netflix mêlée, scripts Netflix absents', () => {
     expect(checkWebAccessibleResources({ web_accessible_resources: [{ matches: ['<all_urls>'], resources: ['assets/x.js'] }] })).toEqual([
-      'web_accessible_resources ["<all_urls>"] : ressources exposées à tous les sites',
-      'web_accessible_resources : scripts Netflix (*.iife.js) absents',
-      'web_accessible_resources : scripts Disney+ (*.iife.js) absents',
-      'web_accessible_resources : scripts Prime Video (*.iife.js) absents',
+      'web_accessible_resources ["<all_urls>"]: resources exposed to all sites',
+      'web_accessible_resources: Netflix scripts (*.iife.js) missing',
+      'web_accessible_resources: Disney+ scripts (*.iife.js) missing',
+      'web_accessible_resources: Prime Video scripts (*.iife.js) missing',
     ]);
     expect(checkWebAccessibleResources({ web_accessible_resources: [{ ...netflixEntry, resources: [...netflixEntry.resources, '<dynamic_resource>'] }, disneyEntry, primeEntry] })).toEqual([
-      'web_accessible_resources ["https://*.netflix.com/*"] : ressource non résolue « <dynamic_resource> »',
-      'web_accessible_resources ["https://*.netflix.com/*"] : entrée Netflix mêlée à d\'autres ressources',
+      'web_accessible_resources ["https://*.netflix.com/*"]: unresolved resource "<dynamic_resource>"',
+      'web_accessible_resources ["https://*.netflix.com/*"]: Netflix entry mixed with other resources',
     ]);
   });
 
@@ -154,21 +154,21 @@ describe('checkWebAccessibleResources', () => {
     const merged = { matches: [NETFLIX_PATTERN, DISNEY_PATTERN], resources: [...netflixEntry.resources, ...disneyEntry.resources] };
     const errors = checkWebAccessibleResources({ web_accessible_resources: [merged, primeEntry] });
     expect(errors).toEqual([
-      expect.stringMatching(/scripts Netflix .* exposés hors de https:\/\/\*\.netflix\.com/),
-      expect.stringMatching(/entrée Netflix mêlée/),
-      expect.stringMatching(/scripts Disney\+ .* exposés hors de https:\/\/\*\.disneyplus\.com/),
-      expect.stringMatching(/entrée Disney\+ mêlée/),
+      expect.stringMatching(/Netflix scripts .* exposed outside https:\/\/\*\.netflix\.com/),
+      expect.stringMatching(/Netflix entry mixed/),
+      expect.stringMatching(/Disney\+ scripts .* exposed outside https:\/\/\*\.disneyplus\.com/),
+      expect.stringMatching(/Disney\+ entry mixed/),
     ]);
   });
 
   it('lecteurs de l’historique (injectés par la page d’import) exposés aux sites : refusés (sortie brute de crxjs)', () => {
     const history = 'src/content/history/history.iife.js';
     expect(checkWebAccessibleResources({ web_accessible_resources: [{ ...netflixEntry, resources: [...netflixEntry.resources, history] }, disneyEntry, primeEntry] })).toEqual([
-      `web_accessible_resources ["https://*.netflix.com/*"] : scripts injectés par l'extension exposés aux sites (${history})`,
-      'web_accessible_resources ["https://*.netflix.com/*"] : entrée Netflix mêlée à d\'autres ressources',
+      `web_accessible_resources ["https://*.netflix.com/*"]: scripts injected by the extension exposed to sites (${history})`,
+      'web_accessible_resources ["https://*.netflix.com/*"]: Netflix entry mixed with other resources',
     ]);
     expect(checkWebAccessibleResources({ web_accessible_resources: [{ matches: [PRIME_PATTERN], resources: [history] }, netflixEntry, disneyEntry, primeEntry] })).toEqual([
-      `web_accessible_resources ["${PRIME_PATTERN}"] : scripts injectés par l'extension exposés aux sites (${history})`,
+      `web_accessible_resources ["${PRIME_PATTERN}"]: scripts injected by the extension exposed to sites (${history})`,
     ]);
     expect(registeredScriptPlatform(history)).toBeNull();
     expect(isMainWorldBridge(history)).toBe(false);
@@ -176,7 +176,7 @@ describe('checkWebAccessibleResources', () => {
 
   it('scripts du manifeste (Crunchyroll, ADN) exposés à un site : refusés, aucune plateforme optionnelle ne les revendique', () => {
     expect(checkWebAccessibleResources({ ...base, web_accessible_resources: [{ matches: [PRIME_PATTERN], resources: [CR_SCRIPT, ADN_SCRIPT] }, netflixEntry, disneyEntry, primeEntry] })).toEqual([
-      `web_accessible_resources ["${PRIME_PATTERN}"] : scripts sans plateforme connue (${CR_SCRIPT}, ${ADN_SCRIPT})`,
+      `web_accessible_resources ["${PRIME_PATTERN}"]: scripts of no known platform (${CR_SCRIPT}, ${ADN_SCRIPT})`,
     ]);
   });
 
@@ -206,7 +206,7 @@ describe('checkAccessDeclarations', () => {
       base,
     );
     expect(errors).toHaveLength(9);
-    expect(errors[0]).toMatch(/^permissions :/);
+    expect(errors[0]).toMatch(/^permissions:/);
   });
 });
 
@@ -224,10 +224,10 @@ describe('checkHttpsPatterns (SEC-02)', () => {
       web_accessible_resources: [netflixEntry, { matches: ['*://*.primevideo.com/*'], resources: ['src/content/prime/a.iife.js'] }],
     });
     expect(errors).toEqual([
-      'host_permissions : « *://*.crunchyroll.com/* » n’est pas en https:// (SEC-02)',
-      'optional_host_permissions : « http://*.disneyplus.com/* » n’est pas en https:// (SEC-02)',
-      'content_scripts.matches : « *://animationdigitalnetwork.com/* » n’est pas en https:// (SEC-02)',
-      'web_accessible_resources.matches : « *://*.primevideo.com/* » n’est pas en https:// (SEC-02)',
+      'host_permissions: "*://*.crunchyroll.com/*" does not use https:// (SEC-02)',
+      'optional_host_permissions: "http://*.disneyplus.com/*" does not use https:// (SEC-02)',
+      'content_scripts.matches: "*://animationdigitalnetwork.com/*" does not use https:// (SEC-02)',
+      'web_accessible_resources.matches: "*://*.primevideo.com/*" does not use https:// (SEC-02)',
     ]);
   });
 });
@@ -243,7 +243,7 @@ describe('checkContentSecurityPolicy', () => {
     expect(checkContentSecurityPolicy({}, { content_security_policy: csp })).toHaveLength(1);
     const wider = { extension_pages: `${csp.extension_pages} https:` };
     expect(checkContentSecurityPolicy({ content_security_policy: wider }, { content_security_policy: csp })[0]).toMatch(/^content_security_policy/);
-    expect(checkContentSecurityPolicy({}, {})).toEqual(['content_security_policy.extension_pages absente du manifeste source']);
+    expect(checkContentSecurityPolicy({}, {})).toEqual(['content_security_policy.extension_pages missing from the source manifest']);
   });
 });
 
@@ -264,10 +264,10 @@ describe('checkCommands', () => {
   it('Firefox livré avec la commande Chrome (non transformée) : refusé', () => {
     const errors = checkCommands(chromeBuilt, firefoxBuilt, 'firefox');
     expect(errors).toEqual([
-      expect.stringMatching(/^commands : .* ≠ manifeste source/),
-      'commands : _execute_sidebar_action absente (raccourci du panneau latéral, firefox)',
-      'commands : open-side-panel inattendue sur firefox',
-      'commands : _execute_sidebar_action sans sidebar_action',
+      expect.stringMatching(/^commands: .* ≠ source manifest/),
+      'commands: _execute_sidebar_action missing (side panel shortcut, firefox)',
+      'commands: unexpected open-side-panel on firefox',
+      'commands: _execute_sidebar_action without sidebar_action',
     ]);
   });
 
@@ -278,9 +278,9 @@ describe('checkCommands', () => {
     };
     const built: BuiltManifest = { ...firefoxBuilt, commands };
     expect(checkCommands(built, built, 'firefox')).toEqual([
-      'commands : Alt+Shift+S (complete-episode) ouvre un menu de Firefox (lettre d’accès)',
-      'commands : Alt+H (complete-episode) ouvre un menu de Firefox (lettre d’accès)',
-      'commands : Alt+Shift+P (_execute_sidebar_action) ouvre un menu de Firefox (lettre d’accès)',
+      'commands: Alt+Shift+S (complete-episode) opens a Firefox menu (access key)',
+      'commands: Alt+H (complete-episode) opens a Firefox menu (access key)',
+      'commands: Alt+Shift+P (_execute_sidebar_action) opens a Firefox menu (access key)',
     ]);
     // Alt+Shift+chiffre accepté (Alt+Shift+1 : panneau latéral)
     expect(checkCommands(firefoxBuilt, firefoxBuilt, 'firefox')).toEqual([]);
@@ -289,8 +289,8 @@ describe('checkCommands', () => {
 
   it('commandes retirées par le build', () => {
     expect(checkCommands({ side_panel: chromeBuilt.side_panel }, chromeBuilt, 'chrome')).toEqual([
-      expect.stringMatching(/^commands : \{\} ≠/),
-      'commands : open-side-panel absente (raccourci du panneau latéral, chrome)',
+      expect.stringMatching(/^commands: \{\} ≠/),
+      'commands: open-side-panel missing (side panel shortcut, chrome)',
     ]);
   });
 
@@ -304,8 +304,8 @@ describe('checkCommands', () => {
     };
     const built: BuiltManifest = { ...chromeBuilt, commands };
     expect(checkCommands(built, built, 'chrome')).toEqual([
-      'commands : 5 touches suggérées (Chrome en accepte 4 au plus)',
-      'commands : alt+shift+k (default) suggérée pour complete-episode et c',
+      'commands: 5 suggested keys (Chrome accepts 4 at most)',
+      'commands: alt+shift+k (default) suggested for both complete-episode and c',
     ]);
   });
 });
@@ -345,7 +345,7 @@ describe('reachableFiles', () => {
 describe('checkUnreferencedFiles', () => {
   it('intermédiaires de crxjs refusés, langues de _locales acceptées', () => {
     const files = new Set(['manifest.json', 'assets/start-x.js', 'assets/page-bridge.iife.ts-y.js', '_locales/fr/messages.json']);
-    expect(checkUnreferencedFiles(files, new Set(['manifest.json', 'assets/start-x.js']))).toEqual(['assets/page-bridge.iife.ts-y.js : fichier du paquet que rien ne référence']);
+    expect(checkUnreferencedFiles(files, new Set(['manifest.json', 'assets/start-x.js']))).toEqual(['assets/page-bridge.iife.ts-y.js: packaged file that nothing references']);
   });
 
   it('la notice des dépendances embarquées est acceptée sans référence', () => {
@@ -358,8 +358,8 @@ describe('checkThirdPartyNotices (ARCH-06 : licence MIT de Preact dans le paquet
   const notice = 'Preact\n\nThe MIT License (MIT)\nCopyright (c) 2015-present Jason Miller\n  Permission is hereby granted…\n';
 
   it('notice absente du paquet, ou sans le texte d’une licence (espaces ignorés) : refusé', () => {
-    expect(checkThirdPartyNotices(new Set(['manifest.json']), () => '', licenses)).toEqual([`${THIRD_PARTY_NOTICES} absent du paquet (licences de preact)`]);
-    expect(checkThirdPartyNotices(new Set([THIRD_PARTY_NOTICES]), () => 'Preact, MIT', licenses)).toEqual([`${THIRD_PARTY_NOTICES} : licence de preact absente ou différente de node_modules/preact`]);
+    expect(checkThirdPartyNotices(new Set(['manifest.json']), () => '', licenses)).toEqual([`${THIRD_PARTY_NOTICES} missing from the package (licenses of preact)`]);
+    expect(checkThirdPartyNotices(new Set([THIRD_PARTY_NOTICES]), () => 'Preact, MIT', licenses)).toEqual([`${THIRD_PARTY_NOTICES}: preact license missing or different from node_modules/preact`]);
     expect(checkThirdPartyNotices(new Set([THIRD_PARTY_NOTICES]), () => notice, licenses)).toEqual([]);
   });
 
@@ -375,7 +375,7 @@ describe('checkThirdPartyNotices (ARCH-06 : licence MIT de Preact dans le paquet
 describe('checkFontFormats', () => {
   it('woff2 seul : .woff de repli de @fontsource refusé', () => {
     expect(checkFontFormats(['assets/nunito-latin-400-normal-a.woff2', 'assets/nunito-latin-400-normal-b.woff', 'assets/x.css'])).toEqual([
-      'assets/nunito-latin-400-normal-b.woff : police hors woff2',
+      'assets/nunito-latin-400-normal-b.woff: font not in woff2',
     ]);
   });
 });
@@ -409,14 +409,14 @@ describe('checkLocaleCatalogs', () => {
     const files = new Set(['assets/locales/fr.json', 'assets/locales/en.json', 'assets/locales/xx.json']);
     const read = reader({ 'assets/locales/fr.json': FR, 'assets/locales/en.json': PLACEHOLDER, 'assets/locales/xx.json': '{}' });
     expect(checkLocaleCatalogs(files, new Set(['assets/locales/en.json']), sources, read)).toEqual([
-      'catalogue fr (assets/locales/fr.json) jamais référencé par le code',
-      'assets/locales/en.json : anglais dupliqué (déjà embarqué dans le code)',
-      'assets/locales/xx.json : aucun catalogue source de ce contenu',
+      'fr catalog (assets/locales/fr.json) never referenced by the code',
+      'assets/locales/en.json: duplicate English catalog (already bundled in the code)',
+      'assets/locales/xx.json: no source catalog has these contents',
     ]);
     // Traduction modifiée après le build : le fichier du paquet ne correspond plus à la source
     expect(checkLocaleCatalogs(new Set(['assets/locales/fr.json']), new Set(['assets/locales/fr.json']), new Map([['fr', FR.replace('Fermer', 'Clore')]]), read)).toEqual([
-      'catalogue fr absent de assets/locales/ (contenu de src/i18n/locales/fr.json)',
-      'assets/locales/fr.json : aucun catalogue source de ce contenu',
+      'fr catalog missing from assets/locales/ (contents of src/i18n/locales/fr.json)',
+      'assets/locales/fr.json: no source catalog has these contents',
     ]);
   });
 });
@@ -432,9 +432,9 @@ describe('ponts du monde MAIN', () => {
   it('signale les API d’extension, les en-têtes, les cookies et les stockages de la page', () => {
     const file = 'src/content/prime/page-bridge.iife.js';
     expect(checkMainWorldBridge(file, '(function(){const r=await fetch(u);return r.clone().json()})()')).toEqual([]);
-    expect(checkMainWorldBridge(file, 'chrome.runtime.sendMessage(1)')).toEqual([`${file} : « chrome. » interdit dans un pont du monde MAIN`]);
+    expect(checkMainWorldBridge(file, 'chrome.runtime.sendMessage(1)')).toEqual([`${file}: "chrome." is forbidden in a MAIN-world bridge`]);
     expect(checkMainWorldBridge(file, 'x.setRequestHeader(a,b);document.cookie;localStorage.getItem(k)').length).toBe(3);
-    expect(checkMainWorldBridge(file, 'r.headers.get(`authorization`)')).toEqual([`${file} : « .headers » interdit dans un pont du monde MAIN`]);
+    expect(checkMainWorldBridge(file, 'r.headers.get(`authorization`)')).toEqual([`${file}: ".headers" is forbidden in a MAIN-world bridge`]);
   });
 });
 
