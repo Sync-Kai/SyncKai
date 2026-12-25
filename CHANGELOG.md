@@ -22,6 +22,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 ### Fixed
 
 - **Firefox**: the popup opens at its normal size again. Since 2.5.0 it showed only a thin vertical line under the toolbar button.
+- **Disney+**: an anime recognized on its series page is now recognized during playback too when Disney+ does not give Japanese as its original language (« Go! Go! Loser Ranger! »), as long as its series page was opened in the same tab.
 - **History imports** (Crunchyroll, ADN, Netflix): the status bar (« Import ready · 1 series to confirm ») no longer counts the series that are already up to date.
 - **AniList outage**: when AniList suspends its service, an episode you finish is now kept and sent again later, as when the network is down, instead of being dropped after an error message.
 - **Schedule**: an episode SyncKai just synced is now ticked off in the side panel too, and series you added or dropped elsewhere show up: the Schedule reads your *Watching* list again when it is out of date, instead of keeping the one from the last time you opened the popup.

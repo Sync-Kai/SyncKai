@@ -865,6 +865,16 @@ export const CASES: readonly CorpusCase[] = [
   },
 
   {
+    id: 'dp-loser-ranger-s1e1',
+    kind: 'episode',
+    note: '« NO LONGER RANGERS » S1E1 en lecture (signalé le 2026-12-25 : page de série reconnue, épisode ignoré par la langue originale).',
+    anilist: 'loser-ranger',
+    episode: disney('Go! Go! Loser Ranger!', '3d0aa3ad-loser-ranger-s1e1', { seasonNumber: 1, seasonTitle: null, seasonEpisodeNumber: 1, displayedEpisodeNumber: 1 }),
+    signals: { episodeDurationS: 1524, source: 'trace de débogage du 2026-12-25 (durée lue dans la barre du lecteur ; année et nombre d’épisodes non relevés)' },
+    searches: ['Go! Go! Loser Ranger!'],
+    expected: high(158417, 1),
+  },
+  {
     id: 'dp-the-fable-s1e1',
     kind: 'episode',
     note: 'The Fable (anime 2024) sur Disney+, S1E1 en lecture (titre seul, sans identifiant de série).',

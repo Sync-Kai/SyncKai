@@ -1,0 +1,115 @@
+{
+  "fetchedAt": "2026-12-25",
+  "searches": {
+    "Go! Go! Loser Ranger!": [
+      158417,
+      178781
+    ]
+  },
+  "byIds": {},
+  "media": [
+    {
+      "id": 158417,
+      "idMal": 53770,
+      "format": "TV",
+      "episodes": 12,
+      "startDate": {
+        "year": 2024,
+        "month": 4,
+        "day": 7
+      },
+      "seasonYear": 2024,
+      "title": {
+        "romaji": "Sentai Daishikkaku",
+        "english": "Go! Go! Loser Ranger!",
+        "native": "戦隊大失格",
+        "userPreferred": "Sentai Daishikkaku"
+      },
+      "synonyms": [
+        "Ranger Reject",
+        "ขบวนการกำมะลอ",
+        "No Longer Rangers"
+      ],
+      "relations": {
+        "edges": [
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 178781,
+              "type": "ANIME",
+              "format": "TV"
+            }
+          }
+        ]
+      },
+      "externalLinks": [
+        {
+          "url": "https://www.disneyplus.com/series/go-go-loser-ranger/2VX5fKgeiVEl"
+        }
+      ],
+      "signals": {
+        "duration": 24,
+        "countryOfOrigin": "JP",
+        "status": "FINISHED",
+        "seasonYear": 2024,
+        "endDate": {
+          "year": 2024,
+          "month": 6,
+          "day": 30
+        }
+      }
+    },
+    {
+      "id": 178781,
+      "idMal": 59189,
+      "format": "TV",
+      "episodes": 12,
+      "startDate": {
+        "year": 2025,
+        "month": 4,
+        "day": 13
+      },
+      "seasonYear": 2025,
+      "title": {
+        "romaji": "Sentai Daishikkaku 2nd Season",
+        "english": "Go! Go! Loser Ranger! Season 2",
+        "native": "戦隊大失格 2nd season",
+        "userPreferred": "Sentai Daishikkaku 2nd Season"
+      },
+      "synonyms": [
+        "Ranger Reject",
+        "ขบวนการกำมะลอ",
+        "No Longer Rangers",
+        "戦隊大失格 2nd シーズン"
+      ],
+      "relations": {
+        "edges": [
+          {
+            "relationType": "PREQUEL",
+            "node": {
+              "id": 158417,
+              "type": "ANIME",
+              "format": "TV"
+            }
+          }
+        ]
+      },
+      "externalLinks": [
+        {
+          "url": "https://www.disneyplus.com/series/go-go-loser-ranger/2VX5fKgeiVEl"
+        }
+      ],
+      "signals": {
+        "duration": 23,
+        "countryOfOrigin": "JP",
+        "status": "FINISHED",
+        "seasonYear": 2025,
+        "endDate": {
+          "year": 2025,
+          "month": 6,
+          "day": 29
+        }
+      }
+    }
+  ]
+}

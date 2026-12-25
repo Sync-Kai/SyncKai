@@ -170,6 +170,25 @@ describe('episodeInfoFromPlayerExperience', () => {
     expect(isJapaneseOriginal({ originalLanguage: 'jav' })).toBe(false);
   });
 
+  // Relevé du 2026-12-25 (« Go! Go! Loser Ranger! ») : série reconnue sur sa page, fiche de l'épisode reçue puis écartée par la langue
+  it('langue originale non japonaise : épisode suivi si la page de la même série, vue dans l’onglet, porte le genre « Anime »', () => {
+    const seen = (genres: string[]): DisneySeriesPage[] => {
+      const page = reduceDisneySeriesPage(undeadUnluckSeriesPage({ genres }), UNDEAD_UNLUCK_ENTITY_ID, SEEN_AT);
+      if (!page) throw new Error('fixture invalide');
+      return [page];
+    };
+    const anime = seen(['Action et aventure', 'Anime']);
+    for (const originalLanguage of ['en', null]) {
+      const entry = { ...S1E1, originalLanguage };
+      expect(episodeInfoFromPlayerExperience(entry, UNDEAD_UNLUCK_S1E1_PLAY_ID, anime)).toMatchObject({ animeTitle: 'Undead Unluck', seasonNumber: 1, seasonEpisodeNumber: 1 });
+      // Page sans le genre, ou genres inconnus : rien ne prouve que c'est un anime
+      expect(episodeInfoFromPlayerExperience(entry, UNDEAD_UNLUCK_S1E1_PLAY_ID, seen(['Action et aventure']))).toBeNull();
+      expect(episodeInfoFromPlayerExperience(entry, UNDEAD_UNLUCK_S1E1_PLAY_ID, seen([]))).toBeNull();
+    }
+    // Page d'une autre série : jamais rapprochée
+    expect(episodeInfoFromPlayerExperience(reduced(nonAnimeEpisode(), '11111111-2222-4333-8444-555555555555'), '11111111-2222-4333-8444-555555555555', anime)).toBeNull();
+  });
+
   it('fiche d’une autre vidéo ou titre interne illisible : rien', () => {
     expect(episodeInfoFromPlayerExperience(S1E1, WINTER_ARC_E1_AVAIL_ID)).toBeNull();
     expect(episodeInfoFromPlayerExperience({ ...S1E1, internalTitle: 'Undead Unluck' }, UNDEAD_UNLUCK_S1E1_PLAY_ID)).toBeNull();

@@ -93,7 +93,7 @@ export function episodeTitleFromSubtitle(subtitle: string | null, episode: numbe
   return title || null;
 }
 
-/** Filtre « anime » : langue originale japonaise uniquement (le reste du catalogue est ignoré en silence) */
+/** Langue originale japonaise : première preuve du filtre « anime » de la lecture (voir episodeInfoFromPlayerExperience) */
 export function isJapaneseOriginal(entry: Pick<DisneyPlayerExperience, 'originalLanguage'>): boolean {
   return entry.originalLanguage !== null && /^ja(?:-|$)/i.test(entry.originalLanguage);
 }
@@ -107,6 +107,9 @@ function englishTitleOf(page: DisneySeriesPage): string | null {
   return internal ? (internal.kind === 'episode' ? internal.series : internal.title) : null;
 }
 
+/** Page de série de la même série (titre anglais), si elle a été vue dans l'onglet */
+const seenPageOf = (title: string, pages: readonly DisneySeriesPage[]): DisneySeriesPage | undefined => pages.findLast((known) => englishTitleOf(known)?.toLowerCase() === title.toLowerCase());
+
 /** Format d'après `programType` (épisode → série, film → film), undefined sinon */
 const formatOf = (programType: string | null): PlatformFormat | undefined => (programType === 'movie' ? 'movie' : programType === 'episode' ? 'series' : undefined);
 
@@ -115,7 +118,7 @@ const formatOf = (programType: string | null): PlatformFormat | undefined => (pr
  * a été vue dans l'onglet, année de début de la série et nombre d'épisodes de la saison (arc : par son nom).
  */
 export function playbackSignals(entry: DisneyPlayerExperience, title: string, season: number | null, arc: string | null, pages: readonly DisneySeriesPage[]): PlatformSignals | undefined {
-  const page = pages.findLast((known) => englishTitleOf(known)?.toLowerCase() === title.toLowerCase());
+  const page = seenPageOf(title, pages);
   const shown = arc !== null ? page?.seasons.find((s) => s.name !== null && labelKey(s.name) === labelKey(arc)) : page?.seasons.find((s) => season !== null && s.seasonNumber === season);
   return toPlatformSignals({
     seriesYear: page?.startYear,
@@ -127,17 +130,19 @@ export function playbackSignals(entry: DisneyPlayerExperience, title: string, se
 
 /**
  * Épisode de l'URL `urlId` correspondant à la fiche `playerExperience` (identifiant de l'épisode = celui de l'URL), null si
- * ce n'est pas un anime (langue originale non japonaise), si la fiche ne porte pas cet identifiant (voir le repli du
- * client du pont, qui l'y ajoute), ou si son titre interne est illisible. Numérotation de Disney+ par saison
+ * ce n'est pas un anime, si la fiche ne porte pas cet identifiant (voir le repli du client du pont, qui l'y ajoute), ou si
+ * son titre interne est illisible. Anime : langue originale japonaise, sinon genre « Anime » de la page de la même série vue
+ * dans l'onglet (« Go! Go! Loser Ranger! », 2026-12-25) ; le reste est ignoré en silence. Numérotation de Disney+ par saison
  * (S2:E1 = premier épisode de la saison 2) : `displayedEpisodeNumber` = numéro dans la saison.
  * Saison 99 : arc publié dans la série (« Undead Unluck: Winter Arc »), titre de l'arc en `seasonTitle` (fiche AniList
  * distincte, clé de correspondance par arc) ; arc illisible : saison spéciale (0).
  * Film : saison inconnue, épisode 1, comme sur Netflix. Signaux : voir playbackSignals (`pages` : pages de série en cache).
  */
 export function episodeInfoFromPlayerExperience(entry: DisneyPlayerExperience, urlId: string, pages: readonly DisneySeriesPage[] = []): EpisodeInfo | null {
-  if (!hasDisneyId(entry, urlId) || !isJapaneseOriginal(entry)) return null;
+  if (!hasDisneyId(entry, urlId)) return null;
   const parsed = parseInternalTitle(entry.internalTitle);
   if (!parsed) return null;
+  if (!isJapaneseOriginal(entry) && !hasAnimeGenre(seenPageOf(parsed.kind === 'episode' ? parsed.series : parsed.title, pages)?.genres ?? [])) return null;
   const episodeId = urlId.toLowerCase();
   const base = { platform: 'disney', episodeId, seriesId: null, seriesSlug: null, url: playUrl(episodeId) } as const;
 
@@ -502,7 +507,7 @@ export const disneyAdapter: StreamingAdapter = {
     const episode = episodeInfoFromPlayerExperience(entry, episodeId, bridge().pages());
     if (__SYNCKAI_DEBUG__) {
       if (episode) log.debug(`Anime retenu (langue originale ${entry.originalLanguage ?? '?'}) : « ${episode.animeTitle} » S${episode.seasonNumber ?? '?'} E${episode.seasonEpisodeNumber ?? '?'}`);
-      else if (!isJapaneseOriginal(entry)) log.debug(`Pas un anime (langue originale ${entry.originalLanguage ?? 'inconnue'}) : vidéo ${episodeId} ignorée`);
+      else if (!isJapaneseOriginal(entry)) log.debug(`Pas un anime (langue originale ${entry.originalLanguage ?? 'inconnue'}, genres de la dernière page de série vue : ${bridge().pages().at(-1)?.genres.join(', ') || '?'}) : vidéo ${episodeId} ignorée`);
       else log.debug(`Titre interne illisible (« ${entry.internalTitle ?? ''} », ${entry.programType ?? '?'}) : vidéo ${episodeId} non suivie`);
     }
     return episode;
