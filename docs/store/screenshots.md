@@ -7,6 +7,7 @@ npm run screenshots                         # 5 shots × fr/en/de + the two prom
 npm run screenshots -- --locale de --shot 4 # a single shot
 npm run screenshots -- --shot marquee       # one promo tile only (marquee or small)
 npm run screenshots -- --covers placeholder # placeholder covers instead of the real AniList ones
+npm run screenshots -- --site <folder>      # interface cards of shots 2 to 5 alone, WebP at double density, for synckai.app (its README)
 ```
 
 - The shots no longer show a version number: regenerate them when the interface they show changes.
