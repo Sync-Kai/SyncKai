@@ -3,7 +3,7 @@
 All notable changes to SyncKai are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [2.6.0] - 2026-12-25
 
 ### Added
 
@@ -18,6 +18,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 - **History imports** (Crunchyroll, ADN, Netflix): SyncKai now counts each title of a grouped AniList search against AniList's per-minute limit, as AniList does. The analysis no longer goes over the limit and then waits a minute after AniList's refusal: it moves at a steady pace instead.
 - **History imports** (Crunchyroll, ADN, Netflix): a series you dropped or put on hold is no longer checked in advance in the preview, and its status is shown (« On hold · 5 → 6 »). Importing it would put it back to *Watching*: check it if that is what you want.
 - The extension package now includes `THIRD_PARTY_NOTICES.txt`, the licence notice of Preact, the interface library it bundles.
+- **Privacy policy** updated: it describes the Netflix history file (read in the import page, never sent nor stored), the Netflix tab reopened during an import, the Disney+ series recognized from their series page, what the last *Pause* or *Drop* keeps for *Undo*, and the *Stats* activity history removed when you log out of a service.
 
 ### Fixed
 
@@ -593,6 +594,8 @@ First release: automatic Crunchyroll → AniList sync.
 - **Manual review** of uncertain matches from the popup (suggested entries, search, episode number), with a badge on the extension icon.
 - **Recent syncs** in the popup, with after-the-fact correction of a match.
 
+[2.6.0]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.6.0
+[2.5.0]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.5.0
 [2.4.2]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.4.2
 [2.4.1]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.4.1
 [2.4.0]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.4.0

@@ -1,6 +1,6 @@
 # Privacy Policy · Politique de confidentialité · Datenschutzerklärung
 
-**SyncKai** · Effective date / Date d’effet / Gültig ab: **2026-11-11**
+**SyncKai** · Effective date / Date d’effet / Gültig ab: **2026-12-25**
 
 English is the reference version; the French and German translations follow.
 
