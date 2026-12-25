@@ -66,7 +66,7 @@ export const tabPanelId = (tab: PanelTab): string => `sk-tabpanel-${tab}`;
 function CloseButton({ onClick }: { onClick: () => void }) {
   return (
     <button type="button" class={GEAR} aria-label={t('common.close')} title={t('common.close')} data-focus="close-panel" onClick={onClick}>
-      <Icon name="close" class="size-4" />
+      <Icon name="close" class="size-3.5" strokeWidth="3" />
     </button>
   );
 }
