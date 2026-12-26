@@ -3,6 +3,17 @@
 All notable changes to SyncKai are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The short description of the extension, shown in the browser and first on its Chrome Web Store page, now names the five platforms (Crunchyroll, ADN, Netflix, Disney+, Prime Video) in the 21 languages.
+
+### Fixed
+
+- **Disney+**: going to the next episode during the end credits could save that episode as watched as soon as it started. SyncKai now waits until the player's progress bar shows the new episode.
+- **Watching list**: after a +1 or a −1, reopening the popup within a minute and a half shows the new progress instead of the previous one. A series added to *Watching* or started again shows up at once too.
+
 ## [2.6.0] - 2026-12-25
 
 ### Added

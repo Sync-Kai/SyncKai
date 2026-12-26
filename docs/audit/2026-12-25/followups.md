@@ -24,6 +24,13 @@ AniList, MyAnimeList and Netflix were simulated in every replay.
 
 - **IMP-06** (feat(import): leave dropped and paused series unchecked and show their status): unchecked as soon as ONE of the services to write has the series dropped or on hold, where the finding proposed « only updates »: with AniList dropped and MyAnimeList watching, importing would still have put it back to Watching on AniList. *Check all* takes it. The import itself is unchanged.
 
+## Fixed in 2.6.1
+
+Branch `bugfix/patch-2.6.1`, each with a test that failed before. Both replayed on the built extension in Chromium and in Firefox 162, before and after the fix, with a simulated Disney+ page and a simulated AniList: before, episode 2 was saved while the bar still showed episode 1, and the reopened popup showed 3/28 instead of 4/28.
+
+- **CNT-01** (Disney+ next episode during the credits). Wider than the proposed rule: a frozen old bar, a seek in the credits after episode A was counted, and full-screen autoplay where the bar keeps A's value during the whole of B are covered too. The rule only applies in the second half of the episode, otherwise an episode started right after another one barely opened would never have been counted. Still to be seen on the real site.
+- **POP-01** (+1 / −1 not in the cached list), with the *Yes* to a rewatch (same gap, noted by the second reader) and an addition to Watching. The written progress is also put in the cached list, so the popup shows it before the list is read again.
+
 ## Differences from the proposed fixes
 
 - **IMP-02**: a series that alone keeps answering 5xx is counted as ignored and the reading goes on; two in a row, or no season read at all, end it with the network message.
