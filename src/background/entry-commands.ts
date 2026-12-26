@@ -1,11 +1,13 @@
 import { t } from '../i18n';
 import { isSessionOpen } from '../browser/storage/sessions';
+import { expireCachedWatching } from '../browser/storage/watching-cache';
 import { isSessionExpired } from '../browser/storage/tokens';
 import { SessionChangedError, type SessionEpochs } from '../shared/session-epochs';
 import type { ServiceOutcome, ServiceResult } from '../shared/sync.types';
 import { entryIdOn, TRACKER_LABELS, type TrackerId } from '../shared/tracker.types';
 import { ApiError } from './errors';
 import type { RequestLane } from './rate-limit';
+import { isSameSeries } from '../shared/watching';
 import { withEntryLock } from './sync/entry-lock';
 import type { ListEntryState } from './sync/rules';
 import type { CatalogMedia, TrackerEntry, TrackerService } from './ports/tracker';
@@ -140,4 +142,20 @@ async function runOnService(target: EntryTarget, command: EntryCommand, epochs: 
  */
 export function runOnServices(targets: readonly EntryTarget[], command: EntryCommand, epochs: SessionEpochs): Promise<ServiceRun[]> {
   return Promise.all(targets.map((target) => runOnService(target, command, epochs)));
+}
+
+/**
+ * Progression écrite à la main (+1 / −1, ajout à « En cours », revisionnage), absente des dernières synchros : reportée
+ * dans la liste « En cours » en cache des services écrits, relue à la prochaine ouverture (POP-01). Sinon un popup rouvert
+ * dans les 90 s montrait l'ancien épisode. Ne lève jamais : l'écriture est faite.
+ */
+export async function refreshCachedProgress(media: { mediaId: number | null; malId: number | null }, results: readonly ServiceResult[], epochs: SessionEpochs): Promise<void> {
+  try {
+    for (const { service, outcome } of results) {
+      const epoch = epochs[service];
+      if (outcome.status === 'updated' && epoch !== undefined) await expireCachedWatching(service, epoch, { match: isSameSeries(media), progress: outcome.progress });
+    }
+  } catch (error: unknown) {
+    log.warn('Liste « En cours » en cache non mise à jour :', error);
+  }
 }

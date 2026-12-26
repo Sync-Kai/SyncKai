@@ -62,14 +62,16 @@ export function dropCachedWatchingEntry(service: TrackerId, epoch: number, match
 /**
  * Liste « en cours » en cache rendue périmée (`fetchedAt` à 0, gardée pour l'affichage immédiat), si la session n'a pas
  * changé depuis `epoch` : une série remise en cours n'y est pas, la prochaine lecture la relit sur le service (POP-06).
+ * `written` : progression qui vient d'être écrite, affichée sans attendre cette lecture (POP-01).
  */
-export function expireCachedWatching(service: TrackerId, epoch: number): Promise<void> {
+export function expireCachedWatching(service: TrackerId, epoch: number, written?: { match: (entry: WatchingList['entries'][number]) => boolean; progress: number }): Promise<void> {
   return withStorageLock(async () => {
     if ((await getSessionEpoch(service)) !== epoch) return;
     const list = await getCachedWatching(service);
     if (!list) return;
+    const entries = written ? list.entries.map((entry) => (written.match(entry) ? { ...entry, progress: written.progress } : entry)) : list.entries;
     const stored = await chrome.storage.local.get(STORAGE_KEYS.watchingCache);
     const cache: unknown = stored[STORAGE_KEYS.watchingCache];
-    await chrome.storage.local.set({ [STORAGE_KEYS.watchingCache]: { ...(isRecord(cache) ? cache : {}), [service]: { ...list, fetchedAt: 0 } } });
+    await chrome.storage.local.set({ [STORAGE_KEYS.watchingCache]: { ...(isRecord(cache) ? cache : {}), [service]: { ...list, entries, fetchedAt: 0 } } });
   });
 }

@@ -12,7 +12,7 @@ import { TRACKER_LABELS } from '../shared/tracker.types';
 import { isSameSeries } from '../shared/watching';
 import { ApiError } from './errors';
 import { deferRating } from './engagement';
-import { entryTargetId, entryTargets, runOnServices, type EntryCommand, type ServiceRun } from './entry-commands';
+import { entryTargetId, entryTargets, refreshCachedProgress, runOnServices, type EntryCommand, type ServiceRun } from './entry-commands';
 import { decideAddToList, decideStatusChange, progressWrite, type ListEntryState, type WriteStatus } from './sync/rules';
 import { getCatalogMedia } from './sync/sync-service';
 import { getConnectedTrackers } from './trackers';
@@ -106,7 +106,9 @@ export async function adjustProgress(payload: AdjustProgressPayload): Promise<Sy
     if (targets.length === 0) return { status: 'error', message: t('sync.noServiceFollows') };
 
     const adjusted = await runOnServices(targets, adjustCommand(catalog?.episodes ?? null, payload.delta, retry), epochs);
-    return { status: 'synced', mediaTitle: seriesTitle(catalog, adjusted), results: adjusted.map((a) => a.result) };
+    const results = adjusted.map((a) => a.result);
+    await refreshCachedProgress(payload, results, epochs);
+    return { status: 'synced', mediaTitle: seriesTitle(catalog, adjusted), results };
   } catch (error: unknown) {
     if (error instanceof ApiError) return { status: 'error', message: error.message, code: error.code };
     log.error('Erreur inattendue :', error);
@@ -270,12 +272,13 @@ export async function addToList(payload: AddToListPayload): Promise<SyncOutcome>
     const targets = entryTargets(trackers, payload, catalog);
     if (targets.length === 0) return { status: 'error', message: t('sync.noServiceFollows') };
 
-    const added = await runOnServices(targets, addCommand(payload.status), epochs);
+    const added = (await runOnServices(targets, addCommand(payload.status), epochs)).map((a) => a.result);
+    if (payload.status === 'CURRENT') await refreshCachedProgress(payload, added, epochs);
     // Service sans équivalent (ex : pas d'idMal) : signalé plutôt qu'omis
     const missing: ServiceResult[] = trackers
       .filter((tracker) => !targets.some((target) => target.tracker.id === tracker.id))
       .map((tracker) => ({ service: tracker.id, outcome: { status: 'skipped', reason: t('sync.noEquivalent') } }));
-    return { status: 'synced', mediaTitle: catalog.title, results: [...added.map((a) => a.result), ...missing] };
+    return { status: 'synced', mediaTitle: catalog.title, results: [...added, ...missing] };
   } catch (error: unknown) {
     if (error instanceof ApiError) return { status: 'error', message: error.message, code: error.code };
     log.error('Erreur inattendue :', error);

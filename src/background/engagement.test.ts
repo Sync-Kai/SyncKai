@@ -389,6 +389,15 @@ describe('revisionnage gardé par la session (audit 6-D10)', () => {
     expect(anilist.rewatches).toEqual([]);
     expect(mal.rewatches).toEqual([3]);
   });
+
+  it('série terminée remise en cours : liste « En cours » en cache relue à la prochaine ouverture (POP-01)', async () => {
+    const list = (service: TrackerId): WatchingList => ({ service, entries: [watchingEntry(5, 6, 'Autre')], fetchedAt: 1_000 });
+    store[STORAGE_KEYS.watchingCache] = { anilist: list('anilist'), mal: list('mal') };
+    anilist.entry = { status: 'CURRENT', progress: 3 };
+    await startRewatch(MEDIA, 3);
+    // AniList : pas terminée, rien n'y est écrit
+    expect(store[STORAGE_KEYS.watchingCache]).toEqual({ anilist: list('anilist'), mal: { ...list('mal'), fetchedAt: 0 } });
+  });
 });
 
 describe('« Retirer de la liste » : file et cartes de la série (audit B7, décision 18)', () => {

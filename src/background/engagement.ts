@@ -19,7 +19,7 @@ import type { ServiceOutcome, ServiceResult, SyncOutcome } from '../shared/sync.
 import { isSameSeries } from '../shared/watching';
 import { TRACKER_LABELS } from '../shared/tracker.types';
 import { ApiError } from './errors';
-import { entryTargets, runOnServices, type EntryCommand, type EntryTarget } from './entry-commands';
+import { entryTargets, refreshCachedProgress, runOnServices, type EntryCommand, type EntryTarget } from './entry-commands';
 import { getCatalogMedia } from './sync/sync-service';
 import { getConnectedTrackers } from './trackers';
 import type { CatalogMedia, TrackerService } from './ports/tracker';
@@ -155,6 +155,7 @@ export async function startRewatch(media: MediaRef, progress: number): Promise<S
         return { status: 'updated', progress: saved.progress, completed: false };
       };
     }, epochs);
+    await refreshCachedProgress(media, results, epochs);
     return { status: 'synced', mediaTitle: media.title, results };
   } catch (error: unknown) {
     return toSyncError(error, t('error.unexpectedRewatch'));

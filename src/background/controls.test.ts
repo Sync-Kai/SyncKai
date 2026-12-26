@@ -64,11 +64,11 @@ vi.mock('./engagement', () => ({
 
 // Liste « En cours » en cache, par service (POP-06) : `fetchedAt` à 0 = périmée, relue au prochain GET_WATCHING
 interface CachedList {
-  entries: { mediaId: number | null; malId: number | null }[];
+  entries: { mediaId: number | null; malId: number | null; progress?: number }[];
   fetchedAt: number;
   epoch: number;
 }
-const cache = vi.hoisted((): { lists: Record<string, CachedList> } => ({ lists: {} }));
+const cache = vi.hoisted((): { lists: Record<string, CachedList>; error: Error | null } => ({ lists: {}, error: null }));
 vi.mock('../browser/storage/watching-cache', () => ({
   dropCachedWatchingEntry: async (service: string, epoch: number, match: (entry: { mediaId: number | null; malId: number | null }) => boolean): Promise<boolean> => {
     const list = cache.lists[service];
@@ -76,9 +76,12 @@ vi.mock('../browser/storage/watching-cache', () => ({
     list.entries = list.entries.filter((entry) => !match(entry));
     return true;
   },
-  expireCachedWatching: async (service: string, epoch: number): Promise<void> => {
+  expireCachedWatching: async (service: string, epoch: number, written?: { match: (entry: CachedList['entries'][number]) => boolean; progress: number }): Promise<void> => {
+    if (cache.error) throw cache.error;
     const list = cache.lists[service];
-    if (list?.epoch === epoch) list.fetchedAt = 0;
+    if (list?.epoch !== epoch) return;
+    list.fetchedAt = 0;
+    if (written) list.entries = list.entries.map((entry) => (written.match(entry) ? { ...entry, progress: written.progress } : entry));
   },
 }));
 
@@ -234,6 +237,7 @@ beforeEach(() => {
   fakes.sessions = { anilist: 0, mal: 0 };
   fakes.expired = [];
   cache.lists = {};
+  cache.error = null;
   anilist = fakeTracker('anilist');
   mal = fakeTracker('mal');
   fakes.trackers = [anilist, mal];
@@ -293,6 +297,49 @@ describe('adjustProgress', () => {
     const retry = await adjustProgress({ mediaId: MEDIA_ID, malId: MAL_ID, delta: 1, retry: { services: ['mal'], progress: 6 } });
     expect(mal.saves).toEqual([]);
     expect(resultsOf(retry)).toEqual([{ service: 'mal', outcome: { status: 'up-to-date', progress: 6 } }]);
+  });
+});
+
+describe('+1 / −1 et ajout : liste « En cours » en cache (POP-01)', () => {
+  const other = { mediaId: 1, malId: 2, progress: 9 };
+  const listed = (epoch = 0): CachedList => ({ entries: [{ mediaId: MEDIA_ID, malId: MAL_ID, progress: 3 }, other], fetchedAt: 1_000, epoch });
+
+  it('+1 : nouvelle progression dans la liste en cache de chaque service écrit, relue à la prochaine ouverture', async () => {
+    cache.lists = { anilist: listed(), mal: listed() };
+    anilist.entries.set(MEDIA_ID, { status: 'CURRENT', progress: 3 });
+    // MAL en échec : rien n'y est écrit, sa liste en cache reste la bonne
+    mal.entries.set(MAL_ID, { status: 'CURRENT', progress: 3 });
+    mal.failNext = 1;
+    await adjustProgress({ mediaId: MEDIA_ID, malId: MAL_ID, delta: 1 });
+    expect(cache.lists.anilist).toMatchObject({ fetchedAt: 0, entries: [{ progress: 4 }, other] });
+    expect(cache.lists.mal).toEqual(listed());
+  });
+
+  it('entrée MAL sans fiche AniList : retrouvée par son identifiant MAL', async () => {
+    cache.lists = { mal: { ...listed(), entries: [{ mediaId: null, malId: MAL_ID, progress: 3 }, { ...other, mediaId: null }] } };
+    mal.entries.set(MAL_ID, { status: 'CURRENT', progress: 3 });
+    await adjustProgress({ mediaId: null, malId: MAL_ID, delta: -1 });
+    expect(cache.lists.mal).toMatchObject({ fetchedAt: 0, entries: [{ progress: 2 }, { progress: 9 }] });
+  });
+
+  it('cache illisible : le +1 est écrit et rendu comme réussi', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    cache.error = new Error('storage');
+    anilist.entries.set(MEDIA_ID, { status: 'CURRENT', progress: 3 });
+    const outcome = await adjustProgress({ mediaId: MEDIA_ID, malId: null, delta: 1 });
+    expect(resultsOf(outcome)[0]).toEqual({ service: 'anilist', outcome: { status: 'updated', progress: 4, completed: false } });
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('ajout à « En cours » : liste relue à la prochaine ouverture ; « À regarder » n’y change rien', async () => {
+    cache.lists = { anilist: { ...listed(), entries: [other] }, mal: { ...listed(), entries: [other] } };
+    await addToList({ mediaId: MEDIA_ID, malId: MAL_ID, status: 'PLANNING' });
+    expect(cache.lists.anilist?.fetchedAt).toBe(1_000);
+    anilist.entries.clear();
+    await addToList({ mediaId: MEDIA_ID, malId: MAL_ID, status: 'CURRENT' });
+    expect(cache.lists.anilist).toMatchObject({ fetchedAt: 0, entries: [other] });
+    // MAL : déjà « À regarder », l'ajout n'y écrit rien
+    expect(cache.lists.mal?.fetchedAt).toBe(1_000);
   });
 });
 

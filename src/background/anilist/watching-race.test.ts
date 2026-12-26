@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAniListSession, clearMalSession, clearUserSyncData } from '../../browser/storage/account-data';
-import { getCachedWatching } from '../../browser/storage/watching-cache';
+import { expireCachedWatching, getCachedWatching } from '../../browser/storage/watching-cache';
 import { getSessionEpoch } from '../../browser/storage/sessions';
 import { getWatchingList } from './watching';
 
@@ -59,6 +59,34 @@ async function inFlight(service: 'anilist' | 'mal'): Promise<(value: unknown) =>
   if (!resolve) throw new Error('requête absente');
   return resolve;
 }
+
+describe('liste périmée après une écriture (POP-01)', () => {
+  beforeEach(() => {
+    network.anilist = null;
+    stubChrome({ anilistToken: { accessToken: 'a', expiresAt: Date.now() + 1e9 }, anilistViewer: viewer(1) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('progression écrite affichée tout de suite, puis liste relue sur le service malgré les 90 s', async () => {
+    const first = getWatchingList('anilist');
+    (await inFlight('anilist'))(ANILIST_DATA);
+    await first;
+    network.anilist = null;
+    await expireCachedWatching('anilist', await getSessionEpoch('anilist'), { match: (entry) => entry.mediaId === 21, progress: 4 });
+    expect((await getCachedWatching('anilist'))?.entries[0]?.progress).toBe(4);
+    const second = getWatchingList('anilist');
+    (await inFlight('anilist'))(ANILIST_DATA);
+    expect((await second).ok).toBe(true);
+  });
+
+  it('session changée depuis : liste du nouveau compte intacte', async () => {
+    const first = getWatchingList('anilist');
+    (await inFlight('anilist'))(ANILIST_DATA);
+    await first;
+    await expireCachedWatching('anilist', (await getSessionEpoch('anilist')) - 1, { match: () => true, progress: 4 });
+    expect((await getCachedWatching('anilist'))?.entries[0]?.progress).toBe(3);
+  });
+});
 
 describe('getWatchingList : déconnexion pendant la requête', () => {
   beforeEach(() => {
