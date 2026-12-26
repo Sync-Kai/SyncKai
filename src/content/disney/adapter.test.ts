@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyDisneySeason,
   reduceDisneyPlayerExperience,
@@ -43,6 +43,7 @@ import {
   readProgressRange,
   type ProgressContext,
 } from './adapter';
+import { trackVideoProgress } from '../lib/video-tracker';
 
 function reduced(raw: unknown, requestId: string): DisneyPlayerExperience {
   const entry = reduceDisneyPlayerExperience(raw, requestId, SEEN_AT);
@@ -222,7 +223,7 @@ describe('readProgressRange', () => {
 });
 
 /** Hôte `progress-bar` simulé : Shadow DOM ouvert contenant la plage, attributs modifiables */
-function fakeHost(attributes: Record<string, string>): { host: Element; attributes: Record<string, string>; detach: () => void } {
+function fakeHost(attributes: Record<string, string>): { host: Element; attributes: Record<string, string>; detach: () => void; attach: () => void } {
   const state = { connected: true };
   const range = rangeElement(attributes);
   const host = {
@@ -231,7 +232,7 @@ function fakeHost(attributes: Record<string, string>): { host: Element; attribut
     },
     shadowRoot: { querySelector: (selector: string) => (selector === '.progress-bar__seekable-range' ? range : null) },
   } as unknown as Element;
-  return { host, attributes, detach: () => (state.connected = false) };
+  return { host, attributes, detach: () => (state.connected = false), attach: () => (state.connected = true) };
 }
 
 const fakeVideo = (currentTime: number): HTMLVideoElement => ({ currentTime, duration: Number.POSITIVE_INFINITY }) as unknown as HTMLVideoElement;
@@ -320,6 +321,186 @@ describe('createProgressReader (barre de progression du lecteur)', () => {
     expect(read(video, ctx(null))?.currentTime).toBe(10);
     first.detach();
     expect(read(video, ctx(null))?.currentTime).toBe(20);
+  });
+});
+
+describe('épisode suivant pendant le générique : la barre montre encore l’épisode précédent (CNT-01)', () => {
+  const DURATION = 1460;
+  /** Point de fin des deux épisodes (repère du générique) */
+  const CREDITS = 1430;
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** Lecteur gardé d'un épisode à l'autre : même <video>, même barre, vrai suivi et vrai lecteur de position */
+  function player(first: number) {
+    let current = fakeHost({ 'aria-valuenow': String(first), 'aria-valuemax': String(DURATION) });
+    let visible = true;
+    const read = createProgressReader(() => (visible ? current.host : null));
+    const video = Object.assign(new EventTarget(), { currentTime: 0, duration: Number.NaN }) as unknown as HTMLVideoElement;
+    let session = new AbortController();
+    /** Une seconde de lecture par valeur (relecture chaque seconde, PLAYBACK_POLL_MS) */
+    const play = (...values: number[]): void => {
+      for (const value of values) {
+        current.attributes['aria-valuenow'] = String(value);
+        vi.advanceTimersByTime(1_000);
+      }
+    };
+    return {
+      play,
+      /** Lecture sans bond de `from` jusqu'à une seconde avant le générique */
+      playToCredits: (from: number): void => {
+        for (let value = from; value < CREDITS - 1; value += 5) play(value);
+        play(CREDITS - 1);
+      },
+      /** Temps passé sans changer la barre */
+      wait: (seconds: number): void => void vi.advanceTimersByTime(seconds * 1_000),
+      setMax: (max: number): void => void (current.attributes['aria-valuemax'] = String(max)),
+      /** Nouvelle source chargée dans la même <video> */
+      loadSource: (): void => void video.dispatchEvent(new Event('loadstart')),
+      /** Barre recréée par le site (nouvel élément) */
+      remountBar: (value: number): void => {
+        current.detach();
+        current = fakeHost({ 'aria-valuenow': String(value), 'aria-valuemax': String(DURATION) });
+      },
+      /** Barre retirée du document, puis la même remise (commandes masquées, réaffichées) */
+      hideBar: (): void => {
+        current.detach();
+        visible = false;
+      },
+      showBar: (): void => {
+        current.attach();
+        visible = true;
+      },
+      /** Page de l'épisode `key` : l'ancien suivi est arrêté, comme par startWatchSession */
+      open: (key: string): ReturnType<typeof vi.fn> => {
+        session.abort();
+        session = new AbortController();
+        const onCompleted = vi.fn();
+        trackVideoProgress(video, {
+          fallbackRatio: 0.85,
+          getCreditsStart: () => CREDITS,
+          minDurationSeconds: 120,
+          onCompleted,
+          readPlayback: (target) => read(target, ctx(DURATION, key)),
+          signal: session.signal,
+          logger: { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined },
+        });
+        return onCompleted;
+      },
+    };
+  }
+
+  it('la barre avance encore d’une seconde après le changement d’URL : rien pour B, puis B compte à son propre générique', () => {
+    const page = player(1400);
+    const first = page.open('A');
+    page.play(1427, 1428);
+    expect(first).not.toHaveBeenCalled();
+    const second = page.open('B');
+    page.play(1429);
+    page.loadSource();
+    page.play(1430, 1431);
+    expect(second).not.toHaveBeenCalled();
+    page.play(0, 1, 2, 700, 1429);
+    expect(second).not.toHaveBeenCalled();
+    page.play(1430);
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['générique regardé jusqu’au bout', 25, 1455],
+    ['barre figée peu après la fin de A (commandes masquées)', 25, 1433],
+    ['avance rapide dans le générique', 8, 1458],
+  ])('A déjà compté, sa barre n’est plus relue : %s', (_label, seconds, shown) => {
+    const page = player(1400);
+    const first = page.open('A');
+    page.play(1429, 1430);
+    expect(first).toHaveBeenCalledOnce();
+    page.wait(seconds);
+    const second = page.open('B');
+    page.play(shown);
+    page.loadSource();
+    page.play(shown, shown);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('durée du nouvel épisode affichée avant sa position : rien pour B', () => {
+    const page = player(1400);
+    page.open('A');
+    page.play(1429, 1430);
+    page.wait(5);
+    const second = page.open('B');
+    page.loadSource();
+    page.setMax(1440);
+    page.play(1436, 1437);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('enchaînement en plein écran : barre restée sur A pendant tout B, relue au générique de B → B compte', () => {
+    const page = player(1400);
+    page.open('A');
+    page.play(1429, 1430);
+    const second = page.open('B');
+    page.loadSource();
+    page.play(1433);
+    page.wait(1_440);
+    expect(second).not.toHaveBeenCalled();
+    page.play(1445);
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it('barre recréée par le site pendant le générique de B : B compte', () => {
+    const page = player(1400);
+    page.open('A');
+    page.play(1429, 1430);
+    const second = page.open('B');
+    page.loadSource();
+    page.remountBar(1435);
+    page.play(1436);
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it('barre recréée avec les dernières valeurs de A : rien pour B', () => {
+    const page = player(1400);
+    page.open('A');
+    page.play(1429, 1430);
+    const second = page.open('B');
+    page.loadSource();
+    page.remountBar(1430);
+    page.play(1430, 1430);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('même barre retirée au début de A puis remise au milieu de B : B suivi normalement', () => {
+    const page = player(99);
+    page.open('A');
+    page.play(100);
+    page.hideBar();
+    page.wait(1_300);
+    const second = page.open('B');
+    page.loadSource();
+    page.wait(800);
+    page.showBar();
+    page.playToCredits(800);
+    expect(second).not.toHaveBeenCalled();
+    page.play(1430);
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['A à peine ouvert, B part de zéro', 0, 0],
+    ['A quitté au milieu, B repris un peu plus loin', 750, 900],
+    ['A quitté au début, B repris presque au même endroit', 10, 12],
+  ])('B suivi normalement : %s', (_label, left, resumed) => {
+    const page = player(left);
+    page.open('A');
+    page.play(left);
+    const second = page.open('B');
+    page.loadSource();
+    page.playToCredits(resumed);
+    expect(second).not.toHaveBeenCalled();
+    page.play(1430);
+    expect(second).toHaveBeenCalledOnce();
   });
 });
 

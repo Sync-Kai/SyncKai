@@ -347,6 +347,10 @@ function findShadowHost(selector: string, maxNodes = 5_000): Element | null {
 /** Intervalle entre deux recherches de la barre tant qu'elle est introuvable (lecteur pas encore monté) : 1 s, doublé jusqu'à 8 s */
 const PROGRESS_SEARCH_MIN_MS = 1_000;
 const PROGRESS_SEARCH_MAX_MS = 8_000;
+/** Position relue chaque seconde : au-delà, elle ne l'était plus (épisode déjà compté) */
+const BAR_GAP_MS = 5_000;
+/** Avance (s) entre deux relectures au plus, dans la même vidéo */
+const BAR_MAX_STEP_S = 7;
 
 /** Vidéo lue par le lecteur de position */
 export interface ProgressContext {
@@ -361,9 +365,9 @@ export interface ProgressContext {
  * (Shadow DOM ouvert, `progress-bar`) donne position et durée ; la durée de la fiche (`runtimeMs`) sert de repli.
  * Si la barre se fige (commandes masquées) ou disparaît, la position avance du temps écoulé sur la <video> depuis la
  * dernière valeur lue (ancre). Sans barre ni ancre : inconnue (la position de la <video> n'est pas celle du
- * programme, elle peut continuer celle de l'épisode précédent). Après un changement de vidéo (lecture automatique),
- * une barre restée sur les valeurs de la vidéo précédente est ignorée jusqu'à ce qu'elle bouge : elle déclencherait
- * sinon la fin du nouvel épisode.
+ * programme, elle peut continuer celle de l'épisode précédent). Après un changement de vidéo (épisode suivant), une
+ * barre qui montre encore la vidéo précédente est ignorée (isPreviousVideo) : elle déclencherait sinon la fin du
+ * nouvel épisode.
  */
 export function createProgressReader(
   findHost: () => Element | null,
@@ -373,8 +377,10 @@ export function createProgressReader(
   let host: Element | null = null;
   let nextSearch = Number.NEGATIVE_INFINITY;
   let failures = 0;
-  /** Dernière valeur retenue de la barre, et la vidéo à laquelle elle appartient */
-  let lastBar: { key: string | null; now: number; max: number | null } | null = null;
+  /** Dernière valeur lue de la barre (et son élément), et la vidéo à laquelle elle appartient */
+  let lastBar: { key: string | null; element: Element; now: number; max: number | null } | null = null;
+  /** Dernier passage du lecteur de position, barre présente ou non */
+  let lastReadAt = Number.NEGATIVE_INFINITY;
   /** Dernière position retenue, avec la position de la <video> et la durée à cet instant */
   let anchor: { video: HTMLVideoElement; key: string | null; position: number; videoTime: number | null; duration: number } | null = null;
 
@@ -392,17 +398,33 @@ export function createProgressReader(
     return host?.shadowRoot?.querySelector(SELECTORS.progressRange) ?? null;
   };
 
-  /** Valeurs de la barre pour la vidéo `key`, null si absentes ou encore celles de la vidéo précédente */
-  const readBar = (key: string | null): { now: number; max: number | null } | null => {
-    const bar = readProgressRange(range());
-    if (!bar) return null;
-    if (lastBar && lastBar.key !== key && lastBar.now === bar.now && lastBar.max === bar.max) return null;
-    lastBar = { key, ...bar };
-    return bar;
+  /**
+   * La barre montre-t-elle encore la vidéo précédente (CNT-01) ? Mêmes valeurs, ou même élément dans la seconde moitié de
+   * l'épisode (seule zone où une fin peut être comptée), en avance continue sur la dernière valeur lue. Un recul ou un
+   * bond en avant vient du nouvel épisode, sauf si la barre n'était plus relue (épisode déjà compté) : avance rapide
+   * possible dans le générique.
+   */
+  const isPreviousVideo = (element: Element, bar: { now: number; max: number | null }, duration: number, unread: boolean): boolean => {
+    if (!lastBar) return false;
+    if (lastBar.now === bar.now && lastBar.max === bar.max) return true;
+    return lastBar.element === element && bar.now >= duration / 2 && bar.now >= lastBar.now && (unread || bar.now - lastBar.now <= BAR_MAX_STEP_S);
   };
 
-  return (video, { key, fallbackDuration }) => {
-    const bar = readBar(key);
+  /** Valeurs de la barre pour la vidéo `key`, null si absentes ou encore celles de la vidéo précédente */
+  const readBar = ({ key, fallbackDuration }: ProgressContext): { now: number; max: number | null } | null => {
+    const unread = now() - lastReadAt > BAR_GAP_MS;
+    lastReadAt = now();
+    const element = range();
+    const bar = readProgressRange(element);
+    if (!element || !bar) return null;
+    const previous = lastBar !== null && lastBar.key !== key && isPreviousVideo(element, bar, bar.max ?? fallbackDuration ?? 0, unread);
+    lastBar = { key: previous && lastBar ? lastBar.key : key, element, ...bar };
+    return previous ? null : bar;
+  };
+
+  return (video, context) => {
+    const { key, fallbackDuration } = context;
+    const bar = readBar(context);
     const current = anchor?.video === video && anchor.key === key ? anchor : null;
     const duration = bar?.max ?? fallbackDuration ?? current?.duration ?? null;
     if (duration === null || !(duration > 0)) return null;
