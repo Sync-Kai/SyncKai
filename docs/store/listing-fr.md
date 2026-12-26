@@ -17,11 +17,15 @@ Regarde tes animes sur Crunchyroll, ADN, Netflix, Disney+ ou Prime Video : ta li
 ## Description détaillée
 
 ```
-Regarde ton épisode comme d’habitude. Au générique de fin, ta liste est à jour.
+Regarde ton épisode comme d’habitude. Au générique de fin, SyncKai met à jour ta liste AniList et MyAnimeList.
 
-Toute la saga dans l’ordre. Les suites annoncées. Des suggestions d’après tes notes.
+• Toute la saga dans l’ordre : saisons, films et OVA, avec ce que tu as déjà vu
+• Une alerte à chaque nouvel épisode, et quand une suite est annoncée
+• Des suggestions d’après les séries que tu as le mieux notées
+• L’agenda de la semaine et tes statistiques
+• L’import de ton historique Crunchyroll, ADN ou Netflix
 
-Netflix, Disney+ et Prime Video en option.
+Netflix, Disney+ et Prime Video en option. Interface en 21 langues.
 Gratuit, open source, sans serveur ni publicité.
 ```
 

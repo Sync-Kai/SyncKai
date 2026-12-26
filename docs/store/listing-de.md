@@ -17,11 +17,15 @@ Schau Animes auf Crunchyroll, ADN, Netflix, Disney+ oder Prime Video: SyncKai h�
 ## Ausführliche Beschreibung
 
 ```
-Schau deine Folge wie gewohnt. Beim Abspann ist deine Liste aktuell.
+Schau deine Folge wie gewohnt. Beim Abspann aktualisiert SyncKai deine Liste auf AniList und MyAnimeList.
 
-Die ganze Saga der Reihe nach. Angekündigte Fortsetzungen. Vorschläge nach deinen Bewertungen.
+• Die ganze Saga der Reihe nach: Staffeln, Filme und OVAs, mit dem, was du schon gesehen hast
+• Ein Hinweis bei jeder neuen Folge und wenn eine Fortsetzung angekündigt wird
+• Vorschläge nach den Serien, die du am besten bewertet hast
+• Der Zeitplan der Woche und deine Statistiken
+• Import deines Verlaufs von Crunchyroll, ADN oder Netflix
 
-Netflix, Disney+ und Prime Video sind optional.
+Netflix, Disney+ und Prime Video sind optional. Oberfläche in 21 Sprachen.
 Kostenlos, Open Source, ohne Server und ohne Werbung.
 ```
 

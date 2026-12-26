@@ -17,11 +17,15 @@ Watch anime on Crunchyroll, ADN, Netflix, Disney+ or Prime Video: your AniList a
 ## Detailed description
 
 ```
-Watch your episode as usual. By the end credits, your list is up to date.
+Watch your episode as usual. When the end credits start, SyncKai updates your AniList and MyAnimeList list.
 
-The whole saga in order. Announced sequels. Suggestions based on your scores.
+• The whole saga in order: seasons, films and OVAs, with what you’ve already watched
+• An alert for each new episode, and when a sequel is announced
+• Suggestions based on the series you rated highest
+• The week’s schedule and your statistics
+• Import of your Crunchyroll, ADN or Netflix history
 
-Netflix, Disney+ and Prime Video are optional.
+Netflix, Disney+ and Prime Video are optional. Interface in 21 languages.
 Free, open source, no server, no ads.
 ```
 
