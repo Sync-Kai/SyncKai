@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Tự động đồng bộ anime bạn xem (Crunchyroll, ADN) lên AniList và MyAnimeList.",
+    "message": "Tự động đồng bộ anime bạn xem (Crunchyroll, ADN, Netflix, Disney+, Prime Video) lên AniList và MyAnimeList.",
     "description": "Extension description (Chrome Web Store, chrome://extensions)"
   },
   "cmdCompleteEpisode": {

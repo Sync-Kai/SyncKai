@@ -5,6 +5,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PLATFORM_LABELS } from '../src/platforms/registry.ts';
 import { isRecord } from '../src/shared/guards.ts';
 import { chromeLocaleFolder, LOCALES } from '../src/i18n/locale-codes.ts';
 
@@ -28,10 +29,13 @@ describe('public/_locales', () => {
     expect(folders.map((entry) => entry.name).sort()).toEqual(LOCALES.map(chromeLocaleFolder).sort());
   });
 
-  it.each(LOCALES.map(chromeLocaleFolder))('%s : mêmes messages que l’anglais, aucun vide, description ≤ 132 caractères', (folder) => {
+  it.each(LOCALES.map(chromeLocaleFolder))('%s : mêmes messages que l’anglais, aucun vide, description ≤ 132 caractères qui cite chaque plateforme', (folder) => {
     const own = messages(folder);
     expect([...own.keys()].sort()).toEqual([...english.keys()].sort());
     expect([...own].filter(([, text]) => text.trim() === '').map(([name]) => name)).toEqual([]);
-    expect([...(own.get('extDescription') ?? '')].length).toBeLessThanOrEqual(MAX_DESCRIPTION);
+    // Première ligne de la fiche du Chrome Web Store : Netflix, Disney+ et Prime Video y manquaient jusqu'à la 2.6.0
+    const description = own.get('extDescription') ?? '';
+    expect([...description].length).toBeLessThanOrEqual(MAX_DESCRIPTION);
+    expect(Object.values(PLATFORM_LABELS).filter((label) => !description.includes(label))).toEqual([]);
   });
 });

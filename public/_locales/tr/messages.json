@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Crunchyroll ve ADN üzerinde izlediğin animeleri AniList ve MyAnimeList ile otomatik olarak eşitler.",
+    "message": "Crunchyroll, ADN, Netflix, Disney+ ve Prime Video üzerinde izlediğin animeleri AniList ve MyAnimeList ile otomatik olarak eşitler.",
     "description": "Extension description (Chrome Web Store, chrome://extensions)"
   },
   "cmdCompleteEpisode": {

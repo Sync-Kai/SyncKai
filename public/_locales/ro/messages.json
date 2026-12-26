@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Sincronizează automat episoadele anime văzute pe Crunchyroll și ADN cu AniList și MyAnimeList.",
+    "message": "Sincronizează automat episoadele anime văzute pe Crunchyroll, ADN, Netflix, Disney+ și Prime Video cu AniList și MyAnimeList.",
     "description": "Extension description (Chrome Web Store, chrome://extensions)"
   },
   "cmdCompleteEpisode": {

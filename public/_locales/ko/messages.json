@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Crunchyroll과 ADN에서 본 애니를 AniList와 MyAnimeList에 자동으로 동기화해요.",
+    "message": "Crunchyroll, ADN, Netflix, Disney+, Prime Video에서 본 애니를 AniList와 MyAnimeList에 자동으로 동기화해요.",
     "description": "Extension description (Chrome Web Store, chrome://extensions)"
   },
   "cmdCompleteEpisode": {

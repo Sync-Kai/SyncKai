@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Sincroniza automáticamente tus animes (Crunchyroll, ADN) con AniList y MyAnimeList.",
+    "message": "Sincroniza automáticamente tus animes (Crunchyroll, ADN, Netflix, Disney+, Prime Video) con AniList y MyAnimeList.",
     "description": "Extension description (Chrome Web Store, chrome://extensions)"
   },
   "cmdCompleteEpisode": {

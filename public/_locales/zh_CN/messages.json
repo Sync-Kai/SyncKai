@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "自动将你在 Crunchyroll、ADN 上看的动画同步到 AniList 和 MyAnimeList。",
+    "message": "自动将你在 Crunchyroll、ADN、Netflix、Disney+、Prime Video 上看的动画同步到 AniList 和 MyAnimeList。",
     "description": "Extension description (Chrome Web Store, chrome://extensions)"
   },
   "cmdCompleteEpisode": {
