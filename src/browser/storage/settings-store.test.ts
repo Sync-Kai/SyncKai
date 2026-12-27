@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAlarms } from '../../test/fake-chrome';
 
+vi.mock('../badge', () => ({ refreshReviewBadge: async () => undefined }));
+
 // Réglages écrits par champs sous verrou : vrai verrou sérialisé (file d'attente), stockage en mémoire asynchrone.
 
 let store: Record<string, unknown> = {};

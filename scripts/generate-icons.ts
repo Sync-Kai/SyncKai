@@ -238,10 +238,29 @@ function lockup(theme: WordmarkTheme, taglineColor: string, idPrefix: string): s
   ].join('\n'));
 }
 
+// ─── Expressions de l'icône (src/browser/badge.ts) ────────────────────────
+
+/** Yeux du logo (seul tracé cyan), remplacés par ceux de l'expression */
+const EYES_PATH = /<path [^>]*#7FE9FF[^>]*\/>/;
+const drawn = (d: string, width: number): string => `<path d="${d}" stroke="#7FE9FF" stroke-width="${width}"/>`;
+const pixels = (d: string): string => `<path d="${d}" fill="#7FE9FF"/>`;
+
+/** Yeux par expression : dessin 32 px (repère 128) et dessin 16 px, posé sur la grille de pixels */
+const FACES: Readonly<Record<string, { large: string; small: string }>> = {
+  syncing: { large: drawn('M59 57V69M86 57V69', 12), small: pixels('M6 6h2v3h-2zM10 6h2v3h-2z') },
+  saved: { large: drawn('M48 62V78', 12) + drawn('M67 71L75 79L90 60', 9.5), small: pixels('M5 7h2v4h-2zM11 6h1v2h-1zM10 7h1v3h-1zM8 8h1v2h-1zM9 9h1v2h-1z') },
+  paused: { large: drawn('M41 72H57M71 72H87', 9.5), small: pixels('M4 8h3v2h-3zM9 8h3v2h-3z') },
+  error: { large: drawn('M43 60L55 70L43 80M85 60L73 70L85 80', 9.5), small: pixels('M4 7h2v1h-2zM5 8h2v1h-2zM4 9h2v1h-2zM10 7h2v1h-2zM9 8h2v1h-2zM10 9h2v1h-2z') },
+};
+
 // ─── Rastérisation ────────────────────────────────────────────────────────
 
-function rasterize(source: string, output: string, width: number): void {
-  const svg = readFileSync(join(BRAND, source), 'utf8');
+function rasterize(source: string, output: string, width: number, eyes?: string): void {
+  let svg = readFileSync(join(BRAND, source), 'utf8');
+  if (eyes !== undefined) {
+    if (!EYES_PATH.test(svg)) throw new Error(`${source} : yeux introuvables`);
+    svg = svg.replace(EYES_PATH, eyes);
+  }
   const image = new Resvg(svg, { font: RENDER_FONTS, fitTo: { mode: 'width', value: width }, shapeRendering: 2 }).render();
   const target = join(ROOT, output);
   mkdirSync(dirname(target), { recursive: true });
@@ -263,3 +282,7 @@ rasterize('kai-icon.svg', 'public/icons/icon-32.png', 32);
 rasterize('kai-icon.svg', 'public/icons/icon-48.png', 48);
 rasterize('kai-icon.svg', 'public/icons/icon-128.png', 128);
 rasterize('kai-icon.svg', 'docs/store/icon-128.png', 128);
+for (const [face, eyes] of Object.entries(FACES)) {
+  rasterize('kai-icon-16.svg', `public/icons/kai-${face}-16.png`, 16, eyes.small);
+  rasterize('kai-icon.svg', `public/icons/kai-${face}-32.png`, 32, eyes.large);
+}

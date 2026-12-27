@@ -46,7 +46,7 @@ vi.mock('../anilist/media', () => ({
   getAnimeByIds: (ids: readonly number[]) => fakes.getAnimeByIds(ids),
   searchAnime: async () => [],
 }));
-vi.mock('../../browser/badge', () => ({ flashSyncBadge: async () => undefined, refreshReviewBadge: async () => undefined }));
+vi.mock('../../browser/badge', () => ({ flashSyncBadge: async () => undefined, refreshReviewBadge: async () => undefined, showSyncingFace: async () => undefined }));
 
 // Stockage, verrous et alarmes : fausse API chrome partagée (exclusions réelles, lues dans le stockage)
 const fake = installFakeChrome();

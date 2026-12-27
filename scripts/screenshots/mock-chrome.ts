@@ -262,6 +262,7 @@ export function installChromeMock(options: ChromeMockOptions): ChromeMockControl
       clear: (name: string) => Promise.resolve(alarms.delete(name)),
     },
     action: {
+      setIcon: () => Promise.resolve(),
       setBadgeText: () => Promise.resolve(),
       setBadgeBackgroundColor: () => Promise.resolve(),
       setBadgeTextColor: () => Promise.resolve(),

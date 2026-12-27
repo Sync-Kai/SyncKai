@@ -1,6 +1,6 @@
 import { t, tp, type MessageKey } from '../../i18n';
 import type { AniListErrorCode } from '../../shared/anilist.types';
-import { flashSyncBadge, refreshReviewBadge } from '../../browser/badge';
+import { flashSyncBadge, refreshReviewBadge, showSyncingFace } from '../../browser/badge';
 import type { EpisodeInfo } from '../../shared/episode.types';
 import { isExcluded } from '../../shared/exclusions';
 import { exclusionKey, mappingKey } from '../../platforms/series-identity';
@@ -307,8 +307,9 @@ async function writeToServices(
 
   // Garde du saut final (SEC-01) pour la synchro automatique seulement : un choix de l'utilisateur s'applique tel quel
   const guardFinale = options.confirmed === undefined && options.unguarded !== true && (options.correctionFrom ?? null) === null;
+  void showSyncingFace();
   // « Synchro… » dans la barre d'état des pages ouvertes, le temps des lectures et écritures des services
-  const writes = await withSyncActivity(() => Promise.all(trackers.map((tr) => writeToService(tr, catalog, progress, options.correctionFrom ?? null, options.epochs[tr.id], guardFinale))));
+  const writes = await withSyncActivity(() => Promise.all(trackers.map((tr) => writeToService(tr, catalog, progress, options.correctionFrom ?? null, options.epochs[tr.id], guardFinale)))).finally(() => void refreshReviewBadge().catch(() => undefined));
   const results = writes.map((w) => w.result);
 
   const updated = results.filter((r) => r.outcome.status === 'updated').map((r) => r.service);
@@ -323,7 +324,7 @@ async function writeToServices(
     // Synchro réussie (correspondance sûre ou confirmée) : page de la série mémorisée au-delà des 5 synchros de l'historique
     const seriesUrl = platformSeriesUrl(episode.platform, episode.seriesId, episode.seriesSlug);
     if (seriesUrl) await learnPlatformLink(catalog.mediaId, { platform: episode.platform, url: seriesUrl });
-    // Coche sur l'icône (visible en plein écran) : décorative, ne bloque ni ne fait échouer la synchro
+    // Œil en coche sur l'icône (visible en plein écran) : décorative, ne bloque ni ne fait échouer la synchro
     void flashSyncBadge();
   }
   const deferred = await settleReviewCard(key, results, options.confirmed ?? null);

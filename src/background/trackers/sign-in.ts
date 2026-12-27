@@ -1,6 +1,7 @@
 // Connexion à un service de suivi depuis l'interface (LOGIN_ANILIST, LOGIN_MAL).
 import type { AuthResult } from '../../shared/auth.types';
 import type { TrackerId } from '../../shared/tracker.types';
+import { refreshReviewBadge } from '../../browser/badge';
 import { endPreviousAccountData } from '../../browser/storage/session-end';
 import { hasAniListToken, hasMalToken } from '../../browser/storage/tokens';
 import { getCachedMalViewer, getCachedViewer } from '../../browser/storage/viewer-cache';
@@ -21,6 +22,8 @@ export async function signIn(service: TrackerId): Promise<AuthResult> {
   const previousId = hadSession ? ((await (anilist ? getCachedViewer() : getCachedMalViewer()))?.id ?? null) : undefined;
   const result = await (anilist ? loginWithAniList() : loginWithMal());
   if (!result.ok) return result;
+  // Session expirée rétablie : l'icône quitte son visage d'erreur
+  await refreshReviewBadge();
   const viewer = await (anilist ? getViewer() : getMalViewer());
   if (previousId !== undefined && (!viewer.ok || viewer.data.id !== previousId)) await endPreviousAccountData(service);
   return result;

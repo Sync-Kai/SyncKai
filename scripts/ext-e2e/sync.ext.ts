@@ -164,6 +164,42 @@ describe('Synchro et contrôles', () => {
   });
 });
 
+describe('Icône de la barre d’outils', () => {
+  it('épisode enregistré : regard vers la flèche, œil en coche, puis repos ; endormi une fois la synchro automatique coupée', async (context) => {
+    const { h } = await launch(context, [FRIEREN_S1, FRIEREN_S2]);
+    // Aucune API ne relit l'icône : chaque image acceptée par le navigateur est notée (une image absente est refusée)
+    const record = (): void => {
+      const seen: string[] = [];
+      Object.assign(globalThis, { seenIcons: seen });
+      const setIcon = chrome.action.setIcon.bind(chrome.action) as (details: chrome.action.TabIconDetails) => Promise<void>;
+      Object.assign(chrome.action, {
+        setIcon: async (details: chrome.action.TabIconDetails) => {
+          await setIcon(details);
+          seen.push((details.path as Record<string, string>)[16]);
+        },
+      });
+    };
+    const target = await h.browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'));
+    const worker = await target.worker();
+    if (!worker) throw new Error('Service worker introuvable');
+    await worker.evaluate(record);
+    const icons = (): Promise<string[]> => worker.evaluate(() => (globalThis as unknown as { seenIcons: string[] }).seenIcons);
+
+    await h.sendFromContent('EPISODE_COMPLETED', { episode: crunchyrollEpisode(FRIEREN, 3), services: null });
+    await waitFor('icône au repos après la coche', async () => {
+      const seen = await icons();
+      return seen.includes('/icons/kai-saved-16.png') && seen.at(-1) === '/icons/icon-16.png';
+    });
+    expect((await icons())[0]).toBe('/icons/kai-syncing-16.png');
+
+    const popup = await h.openPage('src/popup/popup.html', { width: 496, height: 600 });
+    await popup.evaluate(record);
+    await popup.locator(sel('gear')).click();
+    await popup.locator('[role="switch"]').click();
+    await waitFor('Kai endormi', async () => (await popup.evaluate(() => (globalThis as unknown as { seenIcons: string[] }).seenIcons)).at(-1) === '/icons/kai-paused-16.png');
+  });
+});
+
 // Nombre de requêtes AniList par action (ligne de base chiffrée, resserrée à chaque économie de requêtes) : une requête
 // de plus est un défaut de performance silencieux (limite de 90 par minute, latence du toast).
 describe('Requêtes AniList par action', () => {
