@@ -48,8 +48,8 @@ describe('kai', () => {
   });
 
   it('un regard différent par expression', () => {
-    const eyes = [draw(''), draw('', { expression: 'happy' }), draw('', { expression: 'sleep' })].map((node) => values(node, 'd').at(-1));
-    expect(new Set(eyes).size).toBe(3);
+    const eyes = [draw(''), draw('', { expression: 'happy' }), draw('', { expression: 'sleep' }), draw('', { expression: 'saved' })].map((node) => values(node, 'd').at(-1));
+    expect(new Set(eyes).size).toBe(4);
   });
 
   it('ids de dégradés propres à chaque instance', () => {

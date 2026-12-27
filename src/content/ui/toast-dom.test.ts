@@ -53,6 +53,14 @@ describe('showToast', () => {
     expect(onDismiss).toHaveBeenCalledWith('replaced');
   });
 
+  it('épisode enregistré : Kai fait un clin d’œil en coche, sans pastille ; les autres états gardent la leur', () => {
+    showToast({ tone: 'success', title: 'Épisode 6 enregistré' }, { autoHideMs: 5_000 });
+    expect(hostShadow()?.querySelector('.avatar .badge')).toBeNull();
+    expect(hostShadow()?.querySelector('.avatar path[d="M67 71L75 79L90 60"]')).not.toBeNull();
+    showToast({ tone: 'success', badge: 'same', title: 'Ép. 6 déjà à jour' }, { autoHideMs: 5_000 });
+    expect(hostShadow()?.querySelector('.avatar .badge.same')).not.toBeNull();
+  });
+
   it('une bulle qui attend un clic n’est pas chassée par une simple information ; une alerte la remplace', () => {
     const first = showToast({ tone: 'error', title: 'Échec sur MyAnimeList', action: retry() }, { autoHideMs: 15_000 });
     const info: ToastHandle = showToast({ tone: 'success', title: 'Ép. 7 enregistré', message: 'Frieren' }, { variant: 'pill', autoHideMs: 3_000 });

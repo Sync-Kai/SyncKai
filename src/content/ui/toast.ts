@@ -176,16 +176,14 @@ function svg(tag: string, attrs: SvgAttrs, children: SVGElement[] = []): SVGElem
   return node;
 }
 
-const CHECK = 'M2.6 5.3 4.4 7.1 7.6 3.3';
 const BANG = 'M5 2.2v3.2|M5 7.6h0';
 /**
  * Pictogramme de chaque pastille (repère 10×10) : tracés séparés par « | », « * » = tracé plein ; un point est un trait
  * de longueur nulle (bout arrondi)
  */
-const GLYPHS: Record<ToastBadge, string> = {
+const GLYPHS: Record<Exclude<ToastBadge, 'ok'>, string> = {
   sync: 'M2.3 5h0|M5 5h0|M7.7 5h0',
-  ok: CHECK,
-  same: CHECK,
+  same: 'M2.6 5.3 4.4 7.1 7.6 3.3',
   off: 'M2.7 5h4.6',
   warn: BANG,
   error: BANG,
@@ -196,9 +194,10 @@ const GLYPHS: Record<ToastBadge, string> = {
 
 const BADGE_OF_TONE: Record<ToastTone, ToastBadge> = { info: 'info', success: 'ok', warning: 'warn', error: 'error' };
 
-/** Kai et sa pastille d'état (taille fixée par la feuille : pas de Tailwind dans le Shadow DOM) */
+/** Kai et sa pastille d'état ; épisode enregistré : clin d'œil en coche, sans pastille par-dessus (taille fixée par la feuille : pas de Tailwind dans le Shadow DOM) */
 function avatar(content: ToastContent): HTMLElement {
   const badge = content.badge ?? BADGE_OF_TONE[content.tone];
+  if (badge === 'ok') return hidden(el('span', 'avatar', kai('', { expression: 'saved' })));
   const paths = GLYPHS[badge].split('|').map((d) => (d.startsWith('*') ? svg('path', { class: 'f', d: d.slice(1) }) : svg('path', { d })));
   return hidden(el('span', 'avatar', kai('', { expression: 'happy' }), el('span', `badge ${badge}`, svg('svg', { class: 'glyph', viewBox: '0 0 10 10' }, paths))));
 }
