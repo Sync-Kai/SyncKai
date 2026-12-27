@@ -28,7 +28,7 @@ AniList, MyAnimeList and Netflix were simulated in every replay.
 
 Branch `bugfix/patch-2.6.1`, each with a test that failed before. Both replayed on the built extension in Chromium and in Firefox 162, before and after the fix, with a simulated Disney+ page and a simulated AniList: before, episode 2 was saved while the bar still showed episode 1, and the reopened popup showed 3/28 instead of 4/28.
 
-- **CNT-01** (Disney+ next episode during the credits). Wider than the proposed rule: a frozen old bar, a seek in the credits after episode A was counted, and full-screen autoplay where the bar keeps A's value during the whole of B are covered too. The rule only applies in the second half of the episode, otherwise an episode started right after another one barely opened would never have been counted. Still to be seen on the real site.
+- **CNT-01** (Disney+ next episode during the credits). Wider than the proposed rule: a frozen old bar, a seek in the credits after episode A was counted, and full-screen autoplay where the bar keeps A's value during the whole of B are covered too. The rule only applies in the second half of the episode, otherwise an episode started right after another one barely opened would never have been counted. Owner's pass on the real site on 2026-12-27: episode 1 saved at the credits, then episode 2 opened and not counted at its start.
 - **POP-01** (+1 / −1 not in the cached list), with the *Yes* to a rewatch (same gap, noted by the second reader) and an addition to Watching. The written progress is also put in the cached list, so the popup shows it before the list is read again.
 
 ## Differences from the proposed fixes
