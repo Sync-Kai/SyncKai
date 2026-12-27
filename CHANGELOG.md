@@ -3,7 +3,7 @@
 All notable changes to SyncKai are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [2.6.1] - 2026-12-27
 
 ### Changed
 
@@ -605,6 +605,7 @@ First release: automatic Crunchyroll → AniList sync.
 - **Manual review** of uncertain matches from the popup (suggested entries, search, episode number), with a badge on the extension icon.
 - **Recent syncs** in the popup, with after-the-fact correction of a match.
 
+[2.6.1]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.6.1
 [2.6.0]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.6.0
 [2.5.0]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.5.0
 [2.4.2]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.4.2
