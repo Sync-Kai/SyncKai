@@ -10,11 +10,6 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 - **New icon**: Kai is now drawn by a single sync arrow, with two cyan eyes (toolbar icon, popup, side panel, on-page bubbles, notifications). Its 16 px version is drawn on the pixel grid, so it stays sharp in the toolbar.
 - **The toolbar icon shows what SyncKai is doing**: Kai looks at the arrow while an episode is being saved, one eye turns into a check mark for a few seconds once it is saved (instead of the green ✓ badge), Kai sleeps while automatic sync is off, and frowns when a sync was given up or a session has expired.
 - **On-page bubble**: once an episode is saved, Kai winks with the same check mark for an eye, instead of the small green ✓ in its corner.
-
-## [2.6.1] - 2026-12-27
-
-### Changed
-
 - The short description of the extension, shown in the browser and first on its Chrome Web Store page, now names the five platforms (Crunchyroll, ADN, Netflix, Disney+, Prime Video) in the 21 languages.
 
 ### Fixed
@@ -614,7 +609,6 @@ First release: automatic Crunchyroll → AniList sync.
 - **Recent syncs** in the popup, with after-the-fact correction of a match.
 
 [2.7.0]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.7.0
-[2.6.1]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.6.1
 [2.6.0]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.6.0
 [2.5.0]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.5.0
 [2.4.2]: https://github.com/Sync-Kai/SyncKai/releases/tag/v2.4.2

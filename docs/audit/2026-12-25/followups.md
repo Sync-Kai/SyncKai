@@ -24,7 +24,7 @@ AniList, MyAnimeList and Netflix were simulated in every replay.
 
 - **IMP-06** (feat(import): leave dropped and paused series unchecked and show their status): unchecked as soon as ONE of the services to write has the series dropped or on hold, where the finding proposed « only updates »: with AniList dropped and MyAnimeList watching, importing would still have put it back to Watching on AniList. *Check all* takes it. The import itself is unchanged.
 
-## Fixed in 2.6.1
+## Fixed in 2.7.0
 
 Branch `bugfix/patch-2.6.1`, each with a test that failed before. Both replayed on the built extension in Chromium and in Firefox 162, before and after the fix, with a simulated Disney+ page and a simulated AniList: before, episode 2 was saved while the bar still showed episode 1, and the reopened popup showed 3/28 instead of 4/28.
 
