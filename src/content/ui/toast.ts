@@ -1,6 +1,6 @@
 import { t } from '../../i18n/content';
 import type { TrackerId } from '../../shared/tracker.types';
-import { happyKai } from '../../ui/kai-small';
+import { kai } from '../../ui/kai';
 // Feuille du Shadow DOM, minifiée au build : charte « Kotatsu », logos AniList / MyAnimeList dessinés (aucune image de
 // l'extension exposée aux sites)
 import STYLES from './toast.css?inline';
@@ -200,7 +200,7 @@ const BADGE_OF_TONE: Record<ToastTone, ToastBadge> = { info: 'info', success: 'o
 function avatar(content: ToastContent): HTMLElement {
   const badge = content.badge ?? BADGE_OF_TONE[content.tone];
   const paths = GLYPHS[badge].split('|').map((d) => (d.startsWith('*') ? svg('path', { class: 'f', d: d.slice(1) }) : svg('path', { d })));
-  return hidden(el('span', 'avatar', happyKai(''), el('span', `badge ${badge}`, svg('svg', { class: 'glyph', viewBox: '0 0 10 10' }, paths))));
+  return hidden(el('span', 'avatar', kai('', { expression: 'happy' }), el('span', `badge ${badge}`, svg('svg', { class: 'glyph', viewBox: '0 0 10 10' }, paths))));
 }
 
 /** Logo 16 px dessiné (AniList : « A » clair devant un « L » bleu ; MyAnimeList : « MAL » sur fond bleu) */

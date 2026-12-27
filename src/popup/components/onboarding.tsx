@@ -4,7 +4,7 @@
 import { t } from '../../i18n';
 import { TRACKER_IDS, TRACKER_LABELS, type TrackerId } from '../../shared/tracker.types';
 import type { IconName } from '../../ui/icons';
-import { kai } from '../../ui/icons';
+import { kai } from '../../ui/kai';
 import type { AccountState } from '../../ui/state';
 import { Alert } from '../../ui/components/alert';
 import { Icon, MountedNode } from '../../ui/components/icon';
@@ -62,7 +62,7 @@ export function Onboarding({ accounts, onLogin, onOpenPlatformsSettings }: Onboa
   return (
     <div class="flex min-h-full flex-col gap-4 pb-1">
       <section class="flex flex-col items-center gap-1 pt-1 text-center" aria-labelledby="sk-welcome-title">
-        <MountedNode build={() => kai('h-16 w-16', { expression: 'happy', size: 'large', squish: true })} inputs={[]} />
+        <MountedNode build={() => kai('h-16 w-16', { expression: 'happy', squish: true })} inputs={[]} />
         <span class="mt-2 font-display text-overline text-sakura" aria-hidden="true">
           ヨウコソ
         </span>

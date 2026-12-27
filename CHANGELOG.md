@@ -7,6 +7,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ### Changed
 
+- **New icon**: Kai is now drawn by a single sync arrow, with two cyan eyes (toolbar icon, popup, side panel, on-page bubbles, notifications). Its 16 px version is drawn on the pixel grid, so it stays sharp in the toolbar.
 - The short description of the extension, shown in the browser and first on its Chrome Web Store page, now names the five platforms (Crunchyroll, ADN, Netflix, Disney+, Prime Video) in the 21 languages.
 
 ### Fixed

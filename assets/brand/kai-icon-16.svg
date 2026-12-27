@@ -1,13 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
   <title>SyncKai – Kai (16, redessiné)</title>
-  <!-- Dessin dédié 16 px, pleine tuile (barre d’outils 1x) -->
-  <rect width="16" height="16" rx="3.6" fill="#1F2A66"/>
-  <path d="M4.3 6.6 C2.5 5.6 2.2 3.6 3.9 2.7 L5 2.5" fill="none" stroke="#46D6FF" stroke-width="1.6" stroke-linecap="round"/>
-  <path d="M4.8 1.1 L7.3 2.5 L4.9 3.9 Z" fill="#46D6FF"/>
-  <path d="M11.7 6.6 C13.5 5.6 13.8 3.8 12.2 3 L11.1 2.9" fill="none" stroke="#9A82FF" stroke-width="1.6" stroke-linecap="round"/>
-  <path d="M11.3 1.5 L8.8 2.9 L11.2 4.3 Z" fill="#9A82FF"/>
-  <ellipse cx="8" cy="9.7" rx="6.5" ry="5.1" fill="#F4F6FF"/>
-  <ellipse cx="8" cy="9.9" rx="4.9" ry="3.7" fill="#121633"/>
-  <rect x="5.2" y="8.6" width="1.6" height="2.4" rx="0.8" fill="#5FE3FF"/>
-  <rect x="9.2" y="8.6" width="1.6" height="2.4" rx="0.8" fill="#5FE3FF"/>
+  <!-- Dessin dédié 16 px (barre d’outils 1x) : traits de 2 px, flèche et yeux posés sur la grille de pixels -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="16" y2="16" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2B2350"/>
+      <stop offset="1" stop-color="#15112A"/>
+    </linearGradient>
+    <linearGradient id="helmet" x1="3" y1="3.25" x2="13.25" y2="13.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFB38A"/>
+      <stop offset="0.5" stop-color="#F58AC4"/>
+      <stop offset="1" stop-color="#8E7BFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="16" height="16" rx="3" fill="url(#tile)"/>
+  <path d="M14 7V9A5 5 0 0 1 9 14H7A5 5 0 0 1 2 9V8A5 5 0 0 1 7 3H9" stroke="url(#helmet)" stroke-width="2"/>
+  <path d="M9 1H11V2H12V4H11V5H9Z" fill="url(#helmet)"/>
+  <path d="M5 7H7V11H5ZM9 7H11V11H9Z" fill="#7FE9FF"/>
 </svg>

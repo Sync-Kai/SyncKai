@@ -6,7 +6,8 @@
 // l'élément survolé (souris) ou focalisé (clavier), donne le libellé (masquée aux lecteurs d'écran : le bouton porte
 // déjà son nom).
 import { useRef, useState } from 'preact/hooks';
-import { kai, type IconName } from '../icons';
+import type { IconName } from '../icons';
+import { kai } from '../kai';
 import { Icon, MountedNode } from './icon';
 
 export interface NavRailItem<Id extends string> {
@@ -105,7 +106,7 @@ export function NavRail<Id extends string>({ label, items, current, onSelect, fo
 
   return (
     <nav ref={nav} class="relative flex h-full w-rail shrink-0 flex-col items-center border-r border-line bg-surface py-2" aria-label={label} onKeyDown={onKeyDown}>
-      <MountedNode build={() => kai('size-7', { size: 'small', tile: true })} inputs={[]} />
+      <MountedNode build={() => kai('size-7', { tile: true })} inputs={[]} />
       {/* Accueil (aucune section) : pas de liste vide annoncée par les lecteurs d'écran */}
       {items.length > 0 && (
         <ul class="m-0 mt-3 flex list-none flex-col items-center gap-1 p-0">

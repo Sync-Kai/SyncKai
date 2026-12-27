@@ -216,8 +216,8 @@ function wordmark(theme: WordmarkTheme, idPrefix: string, x: number, top: number
   return { svg, right: sparkleX + 20 * scale };
 }
 
-const DARK: WordmarkTheme = { sync: '#FFFFFF', kai: ['#8A6BFF', '#5B7BFF', '#46B4FF'], sparkle: '#46D6FF' };
-const LIGHT: WordmarkTheme = { sync: '#1B1F4A', kai: ['#7C5CFF', '#4F6BFF', '#2F8CF0'], sparkle: '#2FB8F0' };
+const DARK: WordmarkTheme = { sync: '#FFFFFF', kai: ['#FFB38A', '#F58AC4', '#A58FFF'], sparkle: '#7FE9FF' };
+const LIGHT: WordmarkTheme = { sync: '#1F1838', kai: ['#E8703F', '#D94A93', '#6F58E8'], sparkle: '#1FA9CC' };
 
 const svgDocument = (width: number, height: number, title: string, content: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n` +
@@ -232,7 +232,7 @@ function lockup(theme: WordmarkTheme, taglineColor: string, idPrefix: string): s
   const taglineRight = textX + advance(tagline) - 0.32 * 13;
   const width = Math.ceil(Math.max(mark.right, taglineRight)) + 2;
   return svgDocument(width, 100, 'SyncKai', [
-    embed('src/kai-mark-lockup.svg', idPrefix, 0, 0, 100),
+    embed('kai-icon.svg', idPrefix, 0, 0, 100),
     mark.svg,
     `<path fill="${taglineColor}" d="${outline(tagline, textX, baseline(body, 13, 16, top + 68))}"/>`,
   ].join('\n'));
@@ -259,7 +259,7 @@ for (const [file, svg] of generated) {
 }
 
 rasterize('kai-icon-16.svg', 'public/icons/icon-16.png', 16);
-rasterize('kai-icon-32.svg', 'public/icons/icon-32.png', 32);
-rasterize('kai-icon-48.svg', 'public/icons/icon-48.png', 48);
+rasterize('kai-icon.svg', 'public/icons/icon-32.png', 32);
+rasterize('kai-icon.svg', 'public/icons/icon-48.png', 48);
 rasterize('kai-icon.svg', 'public/icons/icon-128.png', 128);
 rasterize('kai-icon.svg', 'docs/store/icon-128.png', 128);

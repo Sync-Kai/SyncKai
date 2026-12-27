@@ -1,5 +1,5 @@
 // Construction d'éléments SVG nœud par nœud (aucun innerHTML : utilisable en Shadow DOM fermé). Feuille commune aux
-// icônes (icons.ts) et à la mascotte (kai-small.ts).
+// icônes (icons.ts) et à la mascotte (kai.ts).
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 

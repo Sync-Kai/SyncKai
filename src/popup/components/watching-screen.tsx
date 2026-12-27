@@ -21,7 +21,7 @@ import { formatRemaining, formatRemainingTotal } from '../../shared/remaining-ti
 import { choosePlatformLink, entryKey, formatRelativeTime, groupWatchingByStatus, listBadge, pickHeroEntry, sortWatchingBy, type WatchingStatusGroup } from '../../shared/watching';
 import { WATCHING_SORTS, type NextEpisodeBadge, type WatchingEntry, type WatchingSort } from '../../shared/watching.types';
 import type { IconName } from '../../ui/icons';
-import { kai } from '../../ui/icons';
+import { kai } from '../../ui/kai';
 import { TONE_CHIP } from '../../ui/feedback';
 import { PLATFORM_LABELS } from '../../ui/kit';
 import { formatPlatformList } from '../../ui/platform-list';
@@ -294,7 +294,7 @@ function EmptyWatching({ context, onOpenSettings, onOpenDiscover, onEnablePlatfo
   return (
     <div class="flex flex-col gap-3 rounded-card border border-dashed border-line px-3 pt-5 pb-3">
       <section class="flex flex-col items-center gap-2 text-center" aria-labelledby="sk-empty-title">
-        <MountedNode build={() => kai('h-12 w-12', { expression: 'sleep', size: 'large' })} inputs={[]} />
+        <MountedNode build={() => kai('h-12 w-12', { expression: 'sleep' })} inputs={[]} />
         <h2 class="m-0 mt-1 font-display text-stat" id="sk-empty-title">
           {t('watching.empty.title')}
         </h2>

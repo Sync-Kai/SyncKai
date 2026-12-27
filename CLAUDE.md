@@ -44,7 +44,7 @@ Enforced by `src/architecture.test.ts` (type imports included). Essentials below
 - **MAIN-world bridges** (`content/<p>/page-bridge.iife.ts`) reach only their `bridge-protocol.ts`, `platforms/<p>/`, the bridge kit and a few pure `shared/` modules, never `chrome.`; what crosses a bridge is page-authored data, always revalidated, never the sole proof of a match.
 - **Tokens**: `browser/tokens/access.ts` (decryption) is imported by `background/` only.
 - **Service worker wake-ups**: the number of `addListener` calls per event in `background/` is frozen; no `storage.onChanged` listener there.
-- **Extension pages**: Preact (`.tsx`), no `preact/compat` nor `dangerouslySetInnerHTML`, hooks in `ui/preact/`, shared components in `ui/components/`; content scripts stay vanilla and import only `ui/{rating,star-rating,kai-small,svg}.ts`.
+- **Extension pages**: Preact (`.tsx`), no `preact/compat` nor `dangerouslySetInnerHTML`, hooks in `ui/preact/`, shared components in `ui/components/`; content scripts stay vanilla and import only `ui/{rating,star-rating,kai,svg}.ts`.
 - **i18n**: the full catalogs never enter content scripts (`i18n/content`, `i18n/core`, `i18n/content-keys.ts`).
 - **Test seams**: every relative path in `vi.mock` / `vi.doMock` / `vi.importActual` must resolve to a file.
 

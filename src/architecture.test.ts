@@ -108,7 +108,7 @@ describe('scripts de contenu légers (PERF-01)', () => {
       'shared/cr-import.ts',
       // Réduction de l'historique ADN : faite dans la page d'import, le script de contenu ne lit que l'API
       'platforms/adn/history.ts',
-      // Icônes et grand dessin de Kai (kai-small.ts suffit à la bulle)
+      // Icônes de l'interface (ui/kai.ts suffit à la bulle)
       'ui/icons.ts',
       // Écritures des exclusions et rapprochement des liens (exclusions-core.ts suffit à la lecture)
       'shared/exclusions.ts',
@@ -232,7 +232,7 @@ describe('déchiffrement des jetons (token-access)', () => {
 
 describe('content/ n’embarque que le kit d’interface sûr', () => {
   /** Fichiers de `ui/` autorisés dans les scripts de contenu (bulle de Kai, notes) ; le reste de `ui/` reste hors de leur bundle */
-  const CONTENT_SAFE_UI: readonly string[] = ['ui/rating.ts', 'ui/star-rating.ts', 'ui/kai-small.ts', 'ui/svg.ts'];
+  const CONTENT_SAFE_UI: readonly string[] = ['ui/rating.ts', 'ui/star-rating.ts', 'ui/kai.ts', 'ui/svg.ts'];
 
   it('les modules de ui/ atteignables depuis le contenu sont ceux de la liste blanche', () => {
     const reached = [...reachableFrom(layerFiles('content'), { valuesOnly: true })].filter((file) => layerOf(file) === 'ui');

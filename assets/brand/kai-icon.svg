@@ -1,87 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <title>SyncKai – Kai (128, détail complet)</title>
-  <!-- Tuile 320×320 réduite à 96×96 (×0,3), centrée : 16 px de marge transparente (recommandation Chrome Web Store) -->
-  <g transform="translate(16 16) scale(0.3)">
-    <defs>
-      <radialGradient id="kai128-T" cx="160" cy="140" r="210" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#2A3590"/>
-        <stop offset="0.5" stop-color="#1F2A66"/>
-        <stop offset="1" stop-color="#141A3D"/>
-      </radialGradient>
-      <radialGradient id="kai128-G" cx="160" cy="180" r="150" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#7C5CFF" stop-opacity="0.5"/>
-        <stop offset="0.6" stop-color="#5B6BFF" stop-opacity="0.14"/>
-        <stop offset="1" stop-color="#46D6FF" stop-opacity="0"/>
-      </radialGradient>
-      <radialGradient id="kai128-H" cx="132" cy="132" r="180" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#FFFFFF"/>
-        <stop offset="0.42" stop-color="#F4F6FF"/>
-        <stop offset="0.78" stop-color="#DDE1FA"/>
-        <stop offset="1" stop-color="#C9CFF5"/>
-      </radialGradient>
-      <radialGradient id="kai128-V" cx="150" cy="170" r="110" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#20275F"/>
-        <stop offset="0.6" stop-color="#121633"/>
-        <stop offset="1" stop-color="#0A0D24"/>
-      </radialGradient>
-      <linearGradient id="kai128-E" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#C8F8FF"/>
-        <stop offset="0.45" stop-color="#5FE3FF"/>
-        <stop offset="1" stop-color="#2E9BF0"/>
-      </linearGradient>
-      <linearGradient id="kai128-L" x1="72" y1="146" x2="118" y2="44" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#7C5CFF"/>
-        <stop offset="1" stop-color="#46D6FF"/>
-      </linearGradient>
-      <linearGradient id="kai128-R" x1="248" y1="146" x2="206" y2="62" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#46D6FF"/>
-        <stop offset="1" stop-color="#7C5CFF"/>
-      </linearGradient>
-      <linearGradient id="kai128-B" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#5FE3FF"/>
-        <stop offset="1" stop-color="#5A6BFF"/>
-      </linearGradient>
-    </defs>
-    <rect width="320" height="320" rx="60" fill="url(#kai128-T)"/>
-    <rect width="320" height="320" rx="60" fill="url(#kai128-G)"/>
-    <rect x="1.5" y="1.5" width="317" height="317" rx="58.5" fill="none" stroke="#8C7BFF" stroke-opacity="0.35" stroke-width="3"/>
-    <path d="M266 30 Q268 44 282 46 Q268 48 266 62 Q264 48 250 46 Q264 44 266 30 Z" fill="#CFF6FF"/>
-    <path d="M292 238 Q293 247 302 248 Q293 249 292 258 Q291 249 282 248 Q291 247 292 238 Z" fill="#A9B6FF" opacity="0.8"/>
-    <path d="M76 146 C40 122 32 86 54 62 C68 47 86 44 100 46" fill="none" stroke="#7C5CFF" stroke-opacity="0.22" stroke-width="34" stroke-linecap="round"/>
-    <path d="M76 146 C40 122 32 86 54 62 C68 47 86 44 100 46" fill="none" stroke="url(#kai128-L)" stroke-width="22" stroke-linecap="round"/>
-    <path d="M96 24 L130 47 L98 70 Z" fill="#46D6FF" stroke="#46D6FF" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M50 96 C47 82 52 70 62 61" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round"/>
-    <path d="M244 146 C282 124 290 98 276 80 C264 64 246 60 230 62" fill="none" stroke="#46D6FF" stroke-opacity="0.2" stroke-width="34" stroke-linecap="round"/>
-    <path d="M244 146 C282 124 290 98 276 80 C264 64 246 60 230 62" fill="none" stroke="url(#kai128-R)" stroke-width="22" stroke-linecap="round"/>
-    <path d="M234 39 L198 64 L232 87 Z" fill="#8A6BFF" stroke="#8A6BFF" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M281 112 C288 100 287 88 280 79" fill="none" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="5" stroke-linecap="round"/>
-    <ellipse cx="160" cy="282" rx="66" ry="16" fill="#C9CFF5"/>
-    <path d="M160 98 C234 98 280 134 280 188 C280 242 234 278 160 278 C86 278 40 242 40 188 C40 134 86 98 160 98 Z" fill="url(#kai128-H)"/>
-    <path d="M58 236 C84 266 120 278 160 278 C200 278 236 266 262 236 C236 258 200 268 160 268 C120 268 84 258 58 236 Z" fill="#B7BEEE" opacity="0.6"/>
-    <ellipse cx="46" cy="192" rx="20" ry="36" fill="#E3E7FC" stroke="#B9C1F0" stroke-width="2"/>
-    <ellipse cx="39" cy="192" rx="14" ry="27" fill="none" stroke="#46D6FF" stroke-opacity="0.35" stroke-width="10"/>
-    <ellipse cx="39" cy="192" rx="12" ry="25" fill="#1A2160" stroke="#5FE3FF" stroke-width="4"/>
-    <ellipse cx="36" cy="181" rx="3" ry="7" fill="#C8F8FF" opacity="0.85"/>
-    <ellipse cx="274" cy="192" rx="20" ry="36" fill="#E3E7FC" stroke="#B9C1F0" stroke-width="2"/>
-    <ellipse cx="281" cy="192" rx="14" ry="27" fill="none" stroke="#46D6FF" stroke-opacity="0.35" stroke-width="10"/>
-    <ellipse cx="281" cy="192" rx="12" ry="25" fill="#1A2160" stroke="#5FE3FF" stroke-width="4"/>
-    <ellipse cx="284" cy="181" rx="3" ry="7" fill="#C8F8FF" opacity="0.85"/>
-    <path d="M160 126 C216 126 252 150 252 192 C252 234 216 260 160 260 C104 260 68 234 68 192 C68 150 104 126 160 126 Z" fill="url(#kai128-V)" stroke="#3D4FC4" stroke-opacity="0.75" stroke-width="3"/>
-    <path d="M92 168 C104 146 128 136 156 135" fill="none" stroke="#FFFFFF" stroke-opacity="0.13" stroke-width="7" stroke-linecap="round"/>
-    <ellipse cx="106" cy="188" rx="21" ry="27" fill="#46D6FF" opacity="0.16"/>
-    <ellipse cx="214" cy="188" rx="21" ry="27" fill="#46D6FF" opacity="0.16"/>
-    <ellipse cx="106" cy="188" rx="12.5" ry="17" fill="url(#kai128-E)"/>
-    <ellipse cx="214" cy="188" rx="12.5" ry="17" fill="url(#kai128-E)"/>
-    <ellipse cx="101.5" cy="180" rx="4.6" ry="6" fill="#FFFFFF"/>
-    <ellipse cx="209.5" cy="180" rx="4.6" ry="6" fill="#FFFFFF"/>
-    <circle cx="111" cy="197" r="2.3" fill="#FFFFFF" opacity="0.85"/>
-    <circle cx="219" cy="197" r="2.3" fill="#FFFFFF" opacity="0.85"/>
-    <ellipse cx="88" cy="220" rx="11" ry="5.5" fill="#FF7FB0" opacity="0.85"/>
-    <ellipse cx="232" cy="220" rx="11" ry="5.5" fill="#FF7FB0" opacity="0.85"/>
-    <path d="M149 207 Q160 211 171 207 Q169 225 160 225 Q151 225 149 207 Z" fill="#D2407F" stroke="#FF7FB0" stroke-width="2.5" stroke-linejoin="round"/>
-    <ellipse cx="160" cy="220" rx="6" ry="3.2" fill="#FF9CC4"/>
-    <circle cx="160" cy="284" r="29" fill="#46D6FF" opacity="0.22"/>
-    <circle cx="160" cy="284" r="21" fill="url(#kai128-B)" stroke="#E8FBFF" stroke-width="3"/>
-    <path d="M155 274 L170 284 L155 294 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+  <title>SyncKai – Kai</title>
+  <!-- Une flèche de synchro dessine le casque de Kai. Contours calés sur des multiples de 4 : nets à 32 px. Repris par src/ui/kai.ts -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2B2350"/>
+      <stop offset="1" stop-color="#15112A"/>
+    </linearGradient>
+    <linearGradient id="helmet" x1="24" y1="26" x2="106" y2="108" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFB38A"/>
+      <stop offset="0.5" stop-color="#F58AC4"/>
+      <stop offset="1" stop-color="#8E7BFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#tile)"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M106 62V70A36 36 0 0 1 70 106H58A36 36 0 0 1 22 70V66A36 36 0 0 1 58 30H74" stroke="url(#helmet)" stroke-width="12"/>
+    <path d="M75 18L93 30L75 42Z" fill="url(#helmet)" stroke="url(#helmet)" stroke-width="5"/>
+    <path d="M50 62V78M78 62V78" stroke="#7FE9FF" stroke-width="12"/>
   </g>
 </svg>

@@ -10,7 +10,7 @@ import { t } from '../i18n';
 import type { StreamingPlatform } from '../shared/episode.types';
 import { Icon, MountedNode } from '../ui/components/icon';
 import { Tabs } from '../ui/components/tabs';
-import { kai } from '../ui/icons';
+import { kai } from '../ui/kai';
 import { useFocusFallback, useLocale, useStore } from '../ui/preact/hooks';
 import { ElementSlot } from '../ui/preact/vanilla-slot';
 import type { SettingsView } from '../ui/settings/settings-view';
@@ -125,7 +125,7 @@ export function PanelApp(props: PanelAppProps) {
           </div>
         ) : checking ? (
           <>
-            <MountedNode build={() => kai('h-6 w-6', { size: 'small', tile: true })} inputs={[]} />
+            <MountedNode build={() => kai('h-6 w-6', { tile: true })} inputs={[]} />
             <span class="font-display text-stat">SyncKai</span>
             <span class="text-section font-bold tracking-normal text-muted" aria-hidden="true">
               シンカイ
