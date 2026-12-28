@@ -1,6 +1,13 @@
 // Fonctions pures de l'onglet « En lecture » : synopsis en texte brut et liens de discussion.
 
+/** Noms des caractères U+00A1 à U+00FF, dans l'ordre : majuscules et minuscules accentuées ont chacune le leur */
+const LATIN_1 = (
+  'iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ' +
+  'ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'
+).split(' ');
+
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(LATIN_1.map((name, i) => [name, String.fromCharCode(0xa1 + i)])),
   amp: '&',
   lt: '<',
   gt: '>',
@@ -14,16 +21,9 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   rsquo: '’',
   ldquo: '“',
   rdquo: '”',
-  laquo: '«',
-  raquo: '»',
-  eacute: 'é',
-  egrave: 'è',
-  agrave: 'à',
-  ccedil: 'ç',
-  uuml: 'ü',
-  ouml: 'ö',
-  auml: 'ä',
-  times: '×',
+  OElig: 'Œ',
+  oelig: 'œ',
+  euro: '€',
   hearts: '♥',
 };
 
@@ -32,11 +32,11 @@ export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, body: string) => {
     if (body.startsWith('#')) {
       const code = body[1] === 'x' || body[1] === 'X' ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10);
-      // Points de code invalides ou caractères de contrôle : retirés
-      if (!Number.isInteger(code) || code < 32 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return '';
+      // Points de code invalides ou caractères de contrôle (sauf le retour à la ligne) : retirés
+      if (!Number.isInteger(code) || (code < 32 && code !== 10) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return '';
       return String.fromCodePoint(code);
     }
-    return NAMED_ENTITIES[body.toLowerCase()] ?? match;
+    return NAMED_ENTITIES[body] ?? NAMED_ENTITIES[body.toLowerCase()] ?? match;
   });
 }
 

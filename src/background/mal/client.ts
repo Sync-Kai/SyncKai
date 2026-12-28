@@ -14,6 +14,7 @@ import type { ListEntryState, ListStatus, WriteStatus } from '../sync/rules';
 import type { EntryWrite } from '../../shared/compare';
 import { MAL_SCORES } from '../../shared/score';
 import { readListNotes } from '../../shared/list-notes';
+import { decodeEntities } from '../../shared/panel-media';
 import { ApiError, isTimeoutError, REQUEST_TIMEOUT_MS } from '../errors';
 import { retryDelayMs, sleep } from '../rate-limit';
 import { createLogger } from '../../browser/logger';
@@ -258,7 +259,9 @@ export async function getMalAnime(malId: number, session?: number): Promise<MalA
   const anime = await malRequest(`/anime/${malId}?fields=num_episodes,${MY_LIST_FIELDS}`, isRawMalAnime, { session });
   const episodes = typeof anime.num_episodes === 'number' && anime.num_episodes > 0 ? anime.num_episodes : null; // 0 = inconnu
   const entry = parseMalListStatus(anime.my_list_status);
-  const notes = entry && isRecord(anime.my_list_status) ? readListNotes(anime.my_list_status.comments) : null;
+  const comments = isRecord(anime.my_list_status) ? anime.my_list_status.comments : null;
+  // MAL rend les commentaires échappés (« &eacute; ») et les reçoit en clair : enregistrés ainsi, ils seraient abîmés
+  const notes = entry && typeof comments === 'string' ? readListNotes(decodeEntities(comments)) : null;
   return { title: anime.title, episodes, entry, notes };
 }
 

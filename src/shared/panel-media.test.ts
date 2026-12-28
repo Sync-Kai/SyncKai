@@ -45,6 +45,8 @@ describe('sanitizeDescription', () => {
 
   it('ignore les entités inconnues ou invalides', () => {
     expect(decodeEntities('&inconnue; &#0; &#xD800;')).toBe('&inconnue;  ');
+    // Majuscules et minuscules accentuées sont deux entités ; un retour à la ligne est gardé
+    expect(decodeEntities('&Eacute;t&eacute; &ecirc;tre &ntilde; &szlig; &oelig; &euro;&#10;fin &AMP; suite')).toBe('Été être ñ ß œ €\nfin & suite');
   });
 });
 

@@ -3,6 +3,12 @@
 All notable changes to SyncKai are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **MyAnimeList comments**: accents and symbols are shown as written (« Déjà vu » instead of « D&eacute;j&agrave; vu »), and editing such a comment no longer saves the codes in their place.
+
 ## [2.7.0] - 2026-12-27
 
 ### Changed

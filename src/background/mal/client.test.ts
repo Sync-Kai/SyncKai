@@ -218,6 +218,12 @@ describe('commentaire et retrait (MyAnimeList)', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('my_list_status{status,score,num_episodes_watched,is_rewatching,num_times_rewatched,comments}');
   });
 
+  // Relevé le 2026-12-27 : l'API rend les commentaires échappés (« &eacute; »), alors qu'elle les reçoit en clair
+  it('décode les entités de `comments`', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => json(200, { id: 52991, title: 'Frieren', num_episodes: 28, my_list_status: { status: 'watching', num_episodes_watched: 3, comments: 'D&eacute;j&agrave; vu &amp; aim&eacute;' } })));
+    expect((await getMalAnime(52991)).notes).toBe('Déjà vu & aimé');
+  });
+
   it('PATCH my_list_status avec le seul champ comments', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => json(200, { status: 'watching', num_episodes_watched: 3, comments: 'Top' }));
     vi.stubGlobal('fetch', fetchMock);
